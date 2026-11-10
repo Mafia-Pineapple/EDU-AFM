@@ -1,0 +1,9 @@
+# SOLIDWORKS lock files and numbered backup copies
+~$*
+Backup of *.[sS][lL][dD]*
+Backup (*) of *.[sS][lL][dD]*
+
+# Desktop metadata
+Thumbs.db
+Desktop.ini
+.DS_Store
