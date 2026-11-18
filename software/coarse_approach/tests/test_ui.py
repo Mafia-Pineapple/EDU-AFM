@@ -1,0 +1,728 @@
+import os
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import csv
+from pathlib import Path
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+from PySide6.QtCore import QCoreApplication, QEvent, Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication
+
+from coarse_approach.mechanisms import REGISTRY, simulated
+from coarse_approach.mechanisms.base import End, Reference
+from coarse_approach.mechanisms.simulated import Simulated
+from coarse_approach.storage import Store
+from coarse_approach.ui.main_window import MainWindow
+
+
+class BenchLike(Simulated):
+    """Stands in for real hardware: not simulated, and reports controller compensation."""
+    description = Simulated.description.__class__(**{**Simulated.description.__dict__,
+                                                     "key": "benchlike", "name": "Bench-like", "simulated": False})
+
+    def compensation(self):
+        return 246
+
+
+def app():
+    return QApplication.instance() or QApplication([])
+
+
+def wait_for(predicate, timeout=8):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        app().processEvents()
+        if predicate():
+            return True
+        time.sleep(0.005)
+    return False
+
+
+class WindowCase(unittest.TestCase):
+    speed = 20_000_000          # counts per second: the simulated stage crosses its travel in one tick
+
+    def setUp(self):
+        app()
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.store = Store(self.root / "settings", self.root / "data")
+        for replacement in (patch.object(simulated, "FULL_SPEED", self.speed),
+                            patch.dict(REGISTRY, {"benchlike": BenchLike})):
+            replacement.start()
+            self.addCleanup(replacement.stop)
+        self.prompts = []
+        self.answer = True
+        self.window = None
+
+    def tearDown(self):
+        self.shut(self.window)
+
+    def shut(self, window):
+        if window is not None:
+            if window is self.window:
+                self.window = None      # tearDown must not touch a deleted window
+            window.close()
+            wait_for(lambda: not window.bridge.active)
+            window.close()
+            window.deleteLater()        # otherwise every later test restyles and repaints old windows
+            QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+            app().processEvents()
+
+    def confirm(self, text):
+        self.prompts.append(text)
+        return self.answer
+
+    def build(self, mechanism="simulated"):
+        window = MainWindow(self.store, self.store.load(), confirm=self.confirm)
+        window.select_mechanism(mechanism)
+        window.select_module("coarse")
+        window.show()
+        return window
+
+    def open(self, mechanism="simulated", connect=True):
+        self.window = self.build(mechanism)
+        if connect:
+            self.connect()
+        return self.window
+
+    def connect(self):
+        self.window.connect_button.click()
+        self.assertTrue(wait_for(lambda: self.window.ready), self.window.fault_label.text())
+
+    def idle(self):
+        self.assertTrue(wait_for(lambda: self.window.ready and not self.window.busy))
+
+    def home(self):
+        self.window.control.home_button.click()
+        self.assertTrue(wait_for(lambda: self.window.last_reading is not None
+                                 and self.window.last_reading.reference is Reference.BOTH_ENDS))
+        self.idle()
+
+    def jog_button(self, sign, index):
+        return next(button for button, s, i in self.window.control.jog_buttons if (s, i) == (sign, index))
+
+
+class ControlTests(WindowCase):
+    def test_simulated_banner_visible_only_for_simulated_mechanism(self):
+        window = self.open(connect=False)
+        self.assertTrue(window.banner.isVisible())
+        self.assertIn("SIMULATED", window.banner.text())
+        window.select_mechanism("benchlike")
+        self.assertFalse(window.banner.isVisible())
+
+    def test_everything_is_disabled_before_connecting(self):
+        window = self.open(connect=False)
+        self.assertFalse(window.stop_button.isEnabled())
+        self.assertFalse(window.control.home_button.isEnabled())
+        self.assertFalse(any(button.isEnabled() for button, _, _ in window.control.jog_buttons))
+
+    def test_connect_enables_jog_buttons_and_shows_reading(self):
+        window = self.open()
+        self.assertTrue(all(button.isEnabled() for button, _, _ in window.control.jog_buttons))
+        self.assertEqual(window.control.position_label.text(), "400,000 counts")
+        self.assertIn("Unreferenced", window.control.reference_label.text())
+        self.assertEqual(window.connect_button.text(), "Disconnect")
+        self.assertFalse(window.mechanism_picker.isEnabled())
+
+    def test_jog_changes_position(self):
+        window = self.open()
+        self.jog_button(1, 2).click()            # +10,000 counts
+        self.assertTrue(wait_for(lambda: window.last_reading.native > 409_000))
+        self.idle()
+        self.assertIn("coordinate reached", window.control.outcome_label.text())
+
+    def test_stop_button_enabled_only_while_command_runs(self):
+        with patch.object(simulated, "FULL_SPEED", 20_000):
+            window = self.open()
+            self.assertFalse(window.stop_button.isEnabled())
+            self.jog_button(1, 3).click()        # 50,000 counts at 20,000 counts/s
+            self.assertTrue(wait_for(lambda: window.stop_button.isEnabled()))
+            self.assertFalse(self.jog_button(1, 0).isEnabled())
+            window.stop_button.click()
+            self.idle()
+            self.assertFalse(window.stop_button.isEnabled())
+            self.assertIn("controller confirmed Stop", window.control.outcome_label.text())
+            self.assertLess(window.last_reading.native, 440_000)
+
+    def test_escape_and_space_stop_a_running_command_even_from_a_text_field(self):
+        for key in (Qt.Key.Key_Escape, Qt.Key.Key_Space):
+            with self.subTest(key=key), patch.object(simulated, "FULL_SPEED", 20_000):
+                window = self.open()
+                window.control.target_entry.setFocus()
+                self.jog_button(1, 3).click()
+                self.assertTrue(wait_for(lambda: window.busy))
+                QTest.keyClick(window.control.target_entry, key)
+                self.idle()
+                self.assertIn("controller confirmed Stop", window.control.outcome_label.text())
+                self.shut(window)
+
+    def test_stop_key_reaches_the_window_from_a_popup_while_busy(self):
+        with patch.object(simulated, "FULL_SPEED", 20_000):
+            window = self.open()
+            self.jog_button(1, 3).click()
+            self.assertTrue(wait_for(lambda: window.busy))
+            QTest.keyClick(window.app_settings.theme_picker.view(), Qt.Key.Key_Escape)
+            self.idle()
+            self.assertIn("controller confirmed Stop", window.control.outcome_label.text())
+
+    def test_second_space_after_a_stop_does_not_disconnect(self):
+        with patch.object(simulated, "FULL_SPEED", 20_000):
+            window = self.open()
+            self.jog_button(1, 3).click()
+            self.assertTrue(wait_for(lambda: window.busy))
+            QTest.keyClick(window, Qt.Key.Key_Space)
+            self.idle()
+            QTest.keyClick(app().focusWidget() or window, Qt.Key.Key_Space)
+            QTest.keyClick(window.connect_button, Qt.Key.Key_Space)
+            time.sleep(0.1)
+            app().processEvents()
+            self.assertTrue(window.bridge.active)
+            self.assertEqual(window.connect_button.text(), "Disconnect")
+
+    def test_data_folder_cannot_be_changed_while_a_command_runs(self):
+        with patch.object(simulated, "FULL_SPEED", 20_000):
+            window = self.open()
+            self.assertTrue(window.app_settings.change_button.isEnabled())
+            self.jog_button(1, 3).click()
+            self.assertTrue(wait_for(lambda: window.busy))
+            self.assertFalse(window.app_settings.change_button.isEnabled())
+            with patch("coarse_approach.ui.app_settings_page.QFileDialog.getExistingDirectory",
+                       side_effect=AssertionError("a modal dialog must not open while moving")):
+                window.app_settings.change_folder()
+            window.stop_button.click()
+            self.idle()
+
+    def test_target_entry_disabled_until_homed_then_moves(self):
+        window = self.open()
+        self.assertFalse(window.control.target_entry.isEnabled())
+        self.home()
+        self.assertTrue(window.control.target_entry.isEnabled())
+        window.control.target_entry.setText("12.5")
+        QTest.keyClick(window.control.target_entry, Qt.Key.Key_Return)
+        self.assertTrue(wait_for(lambda: abs(window.last_reading.mm - 12.5) < 0.01))
+        self.idle()
+
+    def test_bad_target_shows_error_and_does_not_move(self):
+        window = self.open()
+        self.home()
+        before = window.last_reading.native
+        for text in ("", "abc", "12,5", "60"):
+            window.control.target_entry.setText(text)
+            window.notify("")
+            window.control.go_button.click()
+            app().processEvents()
+            self.assertTrue(window.notice_label.text(), text)
+            self.assertFalse(window.busy)
+        self.assertEqual(window.last_reading.native, before)
+
+    def test_jog_toward_active_limit_is_disabled(self):
+        window = self.open()
+        window.control.end_buttons[End.LOW].click()
+        self.assertTrue(wait_for(lambda: window.last_reading.low_limit))
+        self.idle()
+        self.assertFalse(self.jog_button(-1, 0).isEnabled())
+        self.assertTrue(self.jog_button(1, 0).isEnabled())
+        self.assertFalse(window.control.end_buttons[End.LOW].isEnabled())
+
+    def test_first_motion_prompt_contains_power_switch_wording_once(self):
+        window = self.open("benchlike")
+        self.jog_button(1, 0).click()
+        self.idle()
+        self.assertEqual(len(self.prompts), 1)
+        self.assertIn("you are at the power switch", self.prompts[0])
+        self.jog_button(1, 0).click()
+        self.assertTrue(wait_for(lambda: window.control.outcome_label.text().count("coordinate reached")))
+        self.idle()
+        self.assertEqual(len(self.prompts), 1)
+
+    def test_full_travel_commands_always_ask(self):
+        window = self.open()
+        self.home()
+        window.control.end_buttons[End.LOW].click()
+        self.idle()
+        self.assertEqual(len(self.prompts), 2)
+        self.assertIn("Home both ends?", self.prompts[0])
+
+    def test_cancelled_confirmation_submits_nothing(self):
+        window = self.open("benchlike")
+        self.answer = False
+        self.jog_button(1, 2).click()
+        app().processEvents()
+        time.sleep(0.2)
+        app().processEvents()
+        self.assertFalse(window.busy)
+        self.assertEqual(window.last_reading.native, 400_000)
+
+    def test_speed_slider_sets_mechanism_speed_and_persists(self):
+        window = self.open()
+        window.control.speed_slider.setValue(5)
+        self.assertEqual(window.mechanism.speed_percent, 50)
+        self.assertEqual(window.control.speed_label.text(), "50%")
+        self.assertEqual(self.store.load()["mechanisms"]["simulated"]["travel_speed_percent"], 50)
+
+    def test_disconnect_returns_to_idle_state(self):
+        window = self.open()
+        window.connect_button.click()
+        self.assertTrue(wait_for(lambda: not window.bridge.active))
+        self.assertEqual(window.connect_button.text(), "Connect")
+        self.assertTrue(window.mechanism_picker.isEnabled())
+        self.assertFalse(self.jog_button(1, 0).isEnabled())
+
+    def test_close_while_connected_waits_for_closed_event(self):
+        window = self.open()
+        window.close()
+        self.assertTrue(wait_for(lambda: not window.bridge.active))
+        self.assertTrue(wait_for(lambda: not window.isVisible()))
+
+    # Review Focus 3
+    def test_fault_line_shown_when_data_folder_unwritable(self):
+        blocker = self.root / "blocked"
+        blocker.write_text("a file, not a folder", encoding="utf-8")
+        state = self.store.load()
+        state["data_dir"] = str(blocker)
+        self.store.save(state)
+        window = self.open(connect=False)
+        window.connect_button.click()
+        self.assertTrue(wait_for(lambda: str(blocker) in window.fault_label.text()))
+        self.assertTrue(wait_for(lambda: not window.bridge.active))
+        self.assertEqual(window.connect_button.text(), "Connect")
+        self.assertTrue(window.connect_button.isEnabled())
+
+
+class ShellTests(WindowCase):
+    def fresh(self):
+        self.window = MainWindow(self.store, self.store.load(), confirm=self.confirm)
+        self.window.show()
+        return self.window
+
+    # Modules ------------------------------------------------------------------
+
+    def test_starts_on_the_home_page(self):
+        window = self.fresh()
+        self.assertEqual(window.current_module, "home")
+        self.assertTrue(window.home_page.isVisible())
+        self.assertEqual(window.module_button.text(), "Home")
+
+    def test_module_menu_lists_the_modules_but_not_home(self):
+        window = self.fresh()
+        self.assertEqual(list(window.module_actions), ["coarse", "nanopositioner", "demodulator", "cantilever"])
+        self.assertEqual(window.module_actions["coarse"].text(), "Coarse approach")
+        for key in ("nanopositioner", "demodulator", "cantilever"):
+            self.assertIn("planned", window.module_actions[key].text())
+        self.assertEqual([action.text() for action in window.module_button.menu().actions()],
+                         [action.text() for action in window.module_actions.values()])
+
+    def test_module_menu_switches_module(self):
+        window = self.fresh()
+        window.module_actions["coarse"].trigger()
+        self.assertEqual(window.current_module, "coarse")
+        self.assertEqual(window.module_button.text(), "Coarse approach")
+        self.assertTrue(window.control.isVisible())
+        self.assertFalse(window.home_page.isVisible())
+
+    def test_logo_is_the_home_button(self):
+        window = self.fresh()
+        window.select_module("coarse")
+        window.home_button.click()
+        self.assertEqual(window.current_module, "home")
+        self.assertTrue(window.home_page.isVisible())
+
+    def test_home_tile_opens_its_module(self):
+        window = self.fresh()
+        window.home_page.open_buttons["coarse"].click()
+        self.assertEqual(window.current_module, "coarse")
+
+    def test_module_choice_persists(self):
+        window = self.fresh()
+        window.select_module("coarse")
+        self.shut(window)
+        self.assertEqual(self.fresh().current_module, "coarse")
+
+    # Status at the top belongs to its module ------------------------------------
+
+    def test_coarse_status_shows_only_on_the_coarse_module(self):
+        window = self.fresh()
+        coarse_only = (window.connect_button, window.mechanism_picker, window.connection_label, window.banner)
+        for key in ("home", "nanopositioner", "demodulator", "cantilever"):
+            window.select_module(key)
+            for widget in coarse_only:
+                self.assertFalse(widget.isVisible(), key)
+            self.assertFalse(window.stop_button.isVisible(), key)
+        window.select_module("coarse")
+        for widget in coarse_only:
+            self.assertTrue(widget.isVisible())
+        self.assertTrue(window.stop_button.isVisible())
+
+    def test_stop_follows_a_running_command_to_every_module(self):
+        with patch.object(simulated, "FULL_SPEED", 20_000):
+            window = self.fresh()
+            window.select_module("coarse")
+            self.window = window
+            self.connect()
+            self.jog_button(1, 3).click()
+            self.assertTrue(wait_for(lambda: window.busy))
+            for key in ("home", "demodulator"):
+                window.select_module(key)
+                self.assertTrue(window.stop_button.isVisible(), key)
+                self.assertTrue(window.stop_button.isEnabled(), key)
+                self.assertIn("COARSE", window.stop_button.text())
+            window.stop_button.click()
+            self.idle()
+            self.assertFalse(window.stop_button.isVisible())
+            self.assertIn("controller confirmed Stop", window.control.outcome_label.text())
+
+    def test_planned_modules_have_their_own_connect_and_stop_controls_disabled(self):
+        window = self.fresh()
+        expected = {"nanopositioner": "Zero outputs", "demodulator": "Stop acquisition", "cantilever": None}
+        for key, stop_text in expected.items():
+            window.select_module(key)
+            bar = window.planned_bars[key]
+            self.assertTrue(bar.isVisible())
+            self.assertTrue(bar.connect_button.isVisible())
+            self.assertFalse(bar.connect_button.isEnabled())
+            self.assertIn("not built", bar.connect_button.toolTip())
+            if stop_text is None:
+                self.assertIsNone(bar.stop_button)
+            else:
+                self.assertEqual(bar.stop_button.text(), stop_text)
+                self.assertFalse(bar.stop_button.isEnabled())
+
+    def test_planned_module_page_says_not_built_and_how_it_would_connect(self):
+        window = self.fresh()
+        for key in ("nanopositioner", "demodulator", "cantilever"):
+            window.select_module(key)
+            page = window.planned_pages[key]
+            self.assertTrue(page.isVisible())
+            self.assertIn("not built yet", page.status.text())
+            self.assertTrue(page.connection.text())
+            self.assertTrue(page.planned_items)
+            self.assertFalse(any(character.isdigit() for item in page.planned_items for character in item))
+        self.assertNotIn("photodetector", window.planned_pages["cantilever"].connection.text().lower())
+
+    # Sidebar ---------------------------------------------------------------------
+
+    def test_each_module_has_its_own_sidebar_items(self):
+        window = self.fresh()
+        self.assertEqual([button.text() for button in window.home_nav.buttons()], ["Overview", "Settings"])
+        self.assertEqual([button.text() for button in window.nav.buttons()], ["Control", "Trials", "Log", "Settings"])
+        window.home_nav.buttons()[1].click()
+        self.assertTrue(window.app_settings.isVisible())
+        window.select_module("coarse")
+        self.assertTrue(window.control.isVisible())
+        self.assertFalse(window.app_settings.isVisible())
+
+    def test_sidebar_can_be_hidden_and_shown_and_persists(self):
+        window = self.fresh()
+        self.assertTrue(window.sidebar.isVisible())
+        window.sidebar_toggle.click()
+        self.assertFalse(window.sidebar.isVisible())
+        self.assertFalse(self.store.load()["sidebar"])
+        self.shut(window)
+        again = self.fresh()
+        self.assertFalse(again.sidebar.isVisible())
+        again.sidebar_toggle.click()
+        self.assertTrue(again.sidebar.isVisible())
+
+    def test_theme_and_data_folder_live_in_home_settings_not_coarse_settings(self):
+        window = self.fresh()
+        self.assertFalse(hasattr(window.settings_page, "theme_picker"))
+        self.assertFalse(hasattr(window.settings_page, "change_button"))
+        window.app_settings.theme_picker.setCurrentText("Light")
+        self.assertEqual(self.store.load()["theme"], "light")
+        self.assertEqual(window.app_settings.data_label.text(), str(self.root / "data"))
+
+    # Home status ------------------------------------------------------------------
+
+    def test_home_shows_each_component_status(self):
+        window = self.fresh()
+        chips = window.home_page.status_chips
+        self.assertEqual(chips["coarse"].text(), "NOT CONNECTED")
+        for key in ("nanopositioner", "demodulator", "cantilever"):
+            self.assertEqual(chips[key].text(), "NOT BUILT")
+        self.assertIn("0 of 4", window.home_page.summary.text())
+        self.assertTrue(window.home_page.simulated_chip.isVisibleTo(window.home_page))
+
+    def test_home_status_follows_the_coarse_stage(self):
+        with patch.object(simulated, "FULL_SPEED", 20_000):
+            window = self.fresh()
+            chip = window.home_page.status_chips["coarse"]
+            window.select_module("coarse")
+            self.window = window
+            self.connect()
+            window.select_module("home")
+            self.assertTrue(wait_for(lambda: chip.text() == "READY"))
+            self.assertIn("400,000 counts", window.home_page.status_labels["coarse"].text())
+            self.assertIn("1 of 4", window.home_page.summary.text())
+            window.select_module("coarse")
+            self.jog_button(1, 3).click()
+            self.assertTrue(wait_for(lambda: chip.text() == "MOVING"))
+            window.stop_button.click()
+            self.idle()
+            self.assertTrue(wait_for(lambda: chip.text() == "READY"))
+            window.connect_button.click()
+            self.assertTrue(wait_for(lambda: chip.text() == "NOT CONNECTED"))
+
+    def test_home_shows_a_fault_after_the_session_fails(self):
+        blocker = self.root / "blocked"
+        blocker.write_text("a file, not a folder", encoding="utf-8")
+        state = self.store.load()
+        state["data_dir"] = str(blocker)
+        self.store.save(state)
+        window = self.fresh()
+        window.select_module("coarse")
+        window.connect_button.click()
+        self.assertTrue(wait_for(lambda: window.home_page.status_chips["coarse"].text() == "FAULT"))
+        self.assertIn(str(blocker), window.home_page.status_labels["coarse"].text())
+
+
+class ChartTests(WindowCase):
+    def test_chart_is_titled_position_history_and_defaults_to_five_minutes(self):
+        window = self.open(connect=False)
+        self.assertEqual(window.control.chart_title.text(), "POSITION HISTORY")
+        self.assertEqual(window.control.chart.window_minutes, 5)
+        self.assertEqual(window.control.chart_range.currentText(), "5 min")
+        self.assertEqual([window.control.chart_range.itemData(i) for i in range(3)], [1, 5, 15])
+
+    def test_chart_range_can_be_changed_and_persists(self):
+        window = self.open(connect=False)
+        window.control.chart_range.setCurrentIndex(2)
+        self.assertEqual(window.control.chart.window_minutes, 15)
+        self.assertEqual(self.store.load()["chart"]["minutes"], 15)
+        self.shut(window)
+        self.window = again = self.build()
+        self.assertEqual(again.control.chart.window_minutes, 15)
+
+    def test_chart_can_be_hidden_and_shown_and_persists(self):
+        window = self.open(connect=False)
+        control = window.control
+        self.assertTrue(control.chart.isVisibleTo(control))
+        self.assertEqual(control.chart_toggle.text(), "Hide")
+        control.chart_toggle.click()
+        self.assertFalse(control.chart.isVisibleTo(control))
+        self.assertEqual(control.chart_toggle.text(), "Show")
+        self.assertFalse(self.store.load()["chart"]["visible"])
+        self.shut(window)
+        self.window = again = self.build()
+        self.assertFalse(again.control.chart.isVisibleTo(again.control))
+        again.control.chart_toggle.click()
+        self.assertTrue(again.control.chart.isVisibleTo(again.control))
+
+    def test_chart_keeps_samples_for_its_longest_window(self):
+        from coarse_approach.ui import widgets
+        window = self.open(connect=False)
+        chart = window.control.chart
+        for stamp in (0, 200, 290, 1000):
+            with patch.object(widgets.time, "monotonic", return_value=float(stamp)):
+                chart.add(1.0)
+            if stamp == 290:
+                self.assertEqual(len(chart.samples), 3)     # a 60 s window would have dropped two
+        self.assertEqual([stamp for stamp, _ in chart.samples], [200.0, 290.0, 1000.0])   # 15 min kept
+
+    def test_hidden_chart_still_records(self):
+        window = self.open(connect=False)
+        window.control.chart_toggle.click()
+        window.control.chart.add(2.0)
+        self.assertEqual(len(window.control.chart.samples), 1)
+
+
+class LayoutTests(WindowCase):
+    def test_motion_controls_are_symmetrical(self):
+        window = self.open(connect=False)
+        app().processEvents()
+        control = window.control
+        card = control.motion_card
+        width = card.width()
+
+        def span(widget):
+            left = widget.mapTo(card, widget.rect().topLeft()).x()
+            return left, left + widget.width()
+
+        home = span(control.home_button)
+        self.assertAlmostEqual((home[0] + home[1]) / 2, width / 2, delta=3)
+        low, high = span(control.end_buttons[End.LOW]), span(control.end_buttons[End.HIGH])
+        self.assertAlmostEqual(low[0], width - high[1], delta=3)
+        self.assertAlmostEqual(low[1] - low[0], high[1] - high[0], delta=3)
+        target, speed = span(control.target_group), span(control.speed_group)
+        self.assertAlmostEqual(target[0], width - speed[1], delta=3)
+        self.assertAlmostEqual(target[1] - target[0], speed[1] - speed[0], delta=3)
+
+    def test_jog_buttons_show_a_step_size_mark_and_the_distance(self):
+        window = self.open(connect=False)
+        marks = [self.jog_button(1, index).text().split("\n")[0] for index in range(4)]
+        self.assertEqual(len(set(marks)), 4)
+        self.assertEqual(sorted(marks, key=len), marks)
+        self.assertIn("+0.025", self.jog_button(1, 0).text())
+
+    def test_readout_digits_use_the_instrument_font(self):
+        from coarse_approach.ui import theme
+        self.open(connect=False)
+        sheet = app().styleSheet()
+        self.assertIn("Consolas", sheet)
+        self.assertNotIn("Cascadia", sheet)
+        self.assertEqual(theme.FONT_FAMILY, "Segoe UI")
+
+
+class SettingsTests(WindowCase):
+    def test_invalid_jog_steps_show_error_and_keep_old_values(self):
+        window = self.open(connect=False)
+        page = window.settings_page
+        for entry, text in zip(page.step_entries, ("500", "400", "x", "9")):
+            entry.setText(text)
+        page.save_steps_button.click()
+        self.assertIn("four increasing", window.notice_label.text())
+        self.assertEqual(window.mechanism.jog_steps(), (500, 2500, 10_000, 50_000))
+
+    def test_valid_jog_steps_relabel_buttons_and_persist(self):
+        window = self.open(connect=False)
+        for entry, text in zip(window.settings_page.step_entries, ("200", "400", "800", "1600")):
+            entry.setText(text)
+        window.settings_page.save_steps_button.click()
+        self.assertEqual(window.mechanism.jog_steps(), (200, 400, 800, 1600))
+        self.assertIn("0.010", self.jog_button(1, 0).text())
+        self.assertEqual(self.store.load()["mechanisms"]["simulated"]["jog_counts"], [200, 400, 800, 1600])
+
+    def test_settings_persist_across_windows(self):
+        window = self.open(connect=False)
+        window.app_settings.theme_picker.setCurrentText("Light")
+        for entry, text in zip(window.settings_page.step_entries, ("200", "400", "800", "1600")):
+            entry.setText(text)
+        window.settings_page.save_steps_button.click()
+        self.shut(window)
+        self.window = again = self.build(self.store.load()["mechanism"])
+        self.assertEqual(again.app_settings.theme_picker.currentText(), "Light")
+        self.assertEqual(again.mechanism.jog_steps(), (200, 400, 800, 1600))
+        self.assertEqual(again.mechanism_picker.currentData(), "simulated")
+
+    def test_log_page_shows_session_lines(self):
+        window = self.open()
+        self.assertTrue(wait_for(lambda: "Simulated stage connected" in window.log_page.view.toPlainText()))
+        self.assertTrue(window.log_page.open_button.isEnabled())
+
+
+class TrialsPageTests(WindowCase):
+    def fill(self, **values):
+        page = self.window.trials_page
+        defaults = dict(target="25", backoff="1", repeats="3", dwell="0", mechanism_id="MTS50", payload="", notes="")
+        defaults.update(values)
+        for name, text in defaults.items():
+            getattr(page, name).setText(text)
+        return page
+
+    def csv_files(self):
+        return sorted((self.root / "data" / "trials").glob("*.csv"))
+
+    def test_trials_page_disabled_until_homed(self):
+        window = self.open()
+        page = window.trials_page
+        self.assertFalse(page.start_button.isEnabled())
+        self.assertIn("Home both ends", page.hint.text())
+        self.home()
+        self.assertTrue(page.start_button.isEnabled())
+
+    def test_short_run_fills_table_and_writes_csv(self):
+        self.open()
+        self.home()
+        page = self.fill()
+        page.start_button.click()
+        self.assertTrue(wait_for(lambda: page.table.rowCount() == 3 and not self.window.busy, 20))
+        files = self.csv_files()
+        self.assertEqual(len(files), 1)
+        self.assertIn("SIMULATED", files[0].name)
+        with files[0].open(newline="", encoding="utf-8") as stream:
+            rows = list(csv.DictReader(stream))
+        self.assertEqual([row["valid"] for row in rows], ["1", "1", "1"])
+        self.assertIn("Trial 3 of 3", page.progress.text())
+        self.assertIn("n = 3", page.summary.text())
+        self.assertIn("3 trials recorded", self.window.control.outcome_label.text())
+        self.assertTrue(any("trials?" in prompt for prompt in self.prompts))
+
+    def test_stop_mid_run_keeps_rows_and_reenables_start(self):
+        self.open()
+        self.home()
+        page = self.fill(repeats="50", dwell="0.3")
+        page.start_button.click()
+        self.assertTrue(wait_for(lambda: page.table.rowCount() >= 2, 20))
+        self.assertFalse(page.start_button.isEnabled())
+        self.window.stop_button.click()
+        self.idle()
+        self.assertTrue(page.start_button.isEnabled())
+        with self.csv_files()[0].open(newline="", encoding="utf-8") as stream:
+            rows = list(csv.DictReader(stream))
+        self.assertGreaterEqual(len(rows), 3)
+        self.assertEqual(rows[-1]["valid"], "0")
+        self.assertEqual(rows[0]["valid"], "1")
+
+    def test_compensation_choice_hidden_for_simulator_and_shown_with_note_otherwise(self):
+        window = self.open()
+        self.assertFalse(window.trials_page.compensation_choice.isVisibleTo(window.trials_page))
+        self.shut(window)
+        window = self.open("benchlike")
+        self.home()
+        page = window.trials_page
+        self.assertTrue(page.compensation_choice.isVisibleTo(page))
+        self.assertEqual(page.compensation_choice.currentText(), "Leave as found")
+        self.assertIn("246 counts", page.compensation_note.text())
+
+    def test_real_mechanism_requires_an_id(self):
+        self.open("benchlike")
+        self.home()
+        page = self.fill(mechanism_id="")
+        page.start_button.click()
+        app().processEvents()
+        self.assertIn("mechanism ID", self.window.notice_label.text())
+        self.assertEqual(self.csv_files(), [])
+
+    # Review Focus 5
+    def test_empty_or_comma_decimal_target_shows_error_and_submits_nothing(self):
+        self.open()
+        self.home()
+        for text in ("", "12,5", "abc"):
+            page = self.fill(target=text)
+            self.window.notify("")
+            page.start_button.click()
+            app().processEvents()
+            self.assertTrue(self.window.notice_label.text(), text)
+            self.assertFalse(self.window.busy)
+        self.assertEqual(self.csv_files(), [])
+
+    def test_backoff_outside_travel_and_bad_repeats_show_error_and_submit_nothing(self):
+        self.open()
+        self.home()
+        for values in (dict(target="0.5", backoff="1"), dict(repeats="0"), dict(repeats="2.5")):
+            page = self.fill(**values)
+            self.window.notify("")
+            page.start_button.click()
+            app().processEvents()
+            self.assertTrue(self.window.notice_label.text(), values)
+        self.assertEqual(self.csv_files(), [])
+
+    def test_second_start_while_running_is_ignored(self):
+        self.open()
+        self.home()
+        page = self.fill(repeats="3", dwell="0.2")
+        page.start_button.click()
+        page.start_button.click()
+        page.start()
+        self.assertTrue(wait_for(lambda: page.table.rowCount() == 3 and not self.window.busy, 20))
+        self.assertEqual(len(self.csv_files()), 1)
+
+    def test_field_values_are_remembered(self):
+        self.open()
+        self.home()
+        page = self.fill(target="31.5", repeats="2", notes="remember me")
+        page.start_button.click()
+        self.assertTrue(wait_for(lambda: page.table.rowCount() == 2 and not self.window.busy, 20))
+        self.shut(self.window)
+        self.window = again = self.build()
+        self.assertEqual(again.trials_page.target.text(), "31.5")
+        self.assertEqual(again.trials_page.notes.text(), "remember me")
+
+
+if __name__ == "__main__":
+    unittest.main()

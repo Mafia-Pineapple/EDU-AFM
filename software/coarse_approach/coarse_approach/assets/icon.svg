@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1e4a4e"/>
+      <stop offset="1" stop-color="#0f2a2d"/>
+    </linearGradient>
+  </defs>
+  <!-- tile -->
+  <rect x="8" y="8" width="240" height="240" rx="58" fill="url(#tile)"/>
+  <!-- sample surface -->
+  <path d="M40 208 Q66 190 92 208 T144 208 T196 208 T222 204" fill="none" stroke="#edf9ef"
+        stroke-width="13" stroke-linecap="round"/>
+  <!-- tip -->
+  <path d="M158 112 L200 112 L183 168 Z" fill="#96ecd1" stroke="#96ecd1" stroke-width="12"
+        stroke-linejoin="round"/>
+  <!-- holder -->
+  <rect x="30" y="62" width="50" height="76" rx="16" fill="#62c9aa"/>
+  <!-- cantilever -->
+  <rect x="52" y="76" width="158" height="48" rx="24" fill="#96ecd1"/>
+  <!-- face -->
+  <circle cx="112" cy="97" r="7" fill="#143335"/>
+  <circle cx="150" cy="97" r="7" fill="#143335"/>
+  <circle cx="114.5" cy="94.5" r="2.4" fill="#ffffff"/>
+  <circle cx="152.5" cy="94.5" r="2.4" fill="#ffffff"/>
+  <path d="M122 106 Q131 115 140 106" fill="none" stroke="#143335" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="98" cy="108" r="6.5" fill="#ff9fb4" opacity="0.75"/>
+  <circle cx="164" cy="108" r="6.5" fill="#ff9fb4" opacity="0.75"/>
+  <!-- sparkle where the tip meets the sample -->
+  <path d="M216 150 L221 163 L234 168 L221 173 L216 186 L211 173 L198 168 L211 163 Z" fill="#ffd286"/>
+</svg>
