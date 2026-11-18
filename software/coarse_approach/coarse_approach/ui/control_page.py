@@ -1,10 +1,17 @@
-"""The Control page: live readout, travel bar, chart, jogs, end moves, Home, target and speed."""
+"""The Control page, laid out like a slicer's device page.
+
+Left column: the camera view (a placeholder until a camera exists) above the position history.
+Right column: the live reading, then the jog controls stacked the way the stage moves
+(toward the top above, Home in the middle, toward the bottom below), then target and speed.
+"""
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLineEdit, QPushButton, QSlider, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLineEdit, QPushButton, QSizePolicy,
+                               QSlider, QVBoxLayout, QWidget)
 
 from ..mechanisms.base import End, Reference
 from ..trials import parse_number
+from . import theme
 from .widgets import Badge, PositionChart, TravelBar, card, label
 
 
@@ -18,42 +25,45 @@ class ControlPage(QWidget):
         super().__init__()
         self.window = window
         self.extra_buttons = []
-        outer = QVBoxLayout(self)
+        outer = QHBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
-        outer.setSpacing(10)
-
-        # Readout
-        readout, column = card("readout", margins=(20, 12, 20, 8), spacing=4)
-        top = QHBoxLayout()
+        outer.setSpacing(12)
         left = QVBoxLayout()
-        left.setSpacing(0)
-        left.addWidget(label("POSITION", role="caption"))
-        self.position_label = label("—", name="digits")
-        left.addWidget(self.position_label)
-        self.mm_label = label("", name="mm")
-        left.addWidget(self.mm_label)
-        self.reference_label = label("Connect to read the stage.")
-        left.addWidget(self.reference_label)
-        top.addLayout(left, 1)
-        badges = QVBoxLayout()
-        badges.setSpacing(6)
-        self.low_badge, self.high_badge = Badge("low"), Badge("high")
-        badges.addStretch(1)
-        badges.addWidget(self.low_badge)
-        badges.addWidget(self.high_badge)
-        badges.addStretch(1)
-        top.addLayout(badges)
-        column.addLayout(top)
-        self.travel_bar = TravelBar()
-        column.addWidget(self.travel_bar)
-        outer.addWidget(readout)
+        left.setSpacing(12)
+        right = QVBoxLayout()
+        right.setSpacing(12)
+        outer.addLayout(left, 3)
+        outer.addLayout(right, 2)
 
-        # Position history: the window is selectable and the whole chart can be hidden.
-        self.outer = outer
+        # Camera: a placeholder. Nothing is captured or shown until a camera driver exists.
+        self.camera_card, camera = card(margins=(0, 0, 0, 0), spacing=0)
+        head = QHBoxLayout()
+        head.setContentsMargins(14, 9, 14, 9)
+        head.addWidget(label("Camera", role="heading"))
+        head.addStretch(1)
+        head.addWidget(label("Placeholder", role="caption"))
+        camera.addLayout(head)
+        view = QFrame()
+        view.setObjectName("camera")
+        view.setMinimumHeight(150)
+        inside = QVBoxLayout(view)
+        inside.addStretch(1)
+        self.camera_label = label("No camera connected")
+        self.camera_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        inside.addWidget(self.camera_label)
+        hint = label("A live view of the tip and sample will appear here once a camera is added.", role="caption")
+        hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        hint.setWordWrap(True)
+        inside.addWidget(hint)
+        inside.addStretch(1)
+        camera.addWidget(view, 1)
+        left.addWidget(self.camera_card, 1)
+
+        # Position history: the window is selectable and the chart can be hidden.
         self.chart_card, chart_layout = card(margins=(14, 8, 14, 6), spacing=2)
         head = QHBoxLayout()
         head.setSpacing(8)
-        self.chart_title = label("POSITION HISTORY", role="caption")
+        self.chart_title = label("Position history", role="heading")
         head.addWidget(self.chart_title)
         head.addStretch(1)
         self.chart_range = QComboBox()
@@ -67,59 +77,102 @@ class ControlPage(QWidget):
         head.addWidget(self.chart_toggle)
         chart_layout.addLayout(head)
         self.chart = PositionChart()
+        self.chart.setMaximumHeight(190)
         chart_layout.addWidget(self.chart, 1)
-        outer.addWidget(self.chart_card, 1)
-        self.filler = QWidget()         # takes up the slack when the chart is hidden
+        left.addWidget(self.chart_card)
 
-        # Motion: mirrored about the centre line, top on the left and bottom on the right.
-        self.motion_card, layout = card(margins=(16, 12, 16, 12), spacing=10)
-        motion = self.motion_card
-        jogs = QHBoxLayout()
-        jogs.setSpacing(22)
+        # Live reading.
+        self.status_card, status = card("readout", margins=(16, 12, 16, 12), spacing=4)
+        head = QHBoxLayout()
+        head.addWidget(label("Position", role="caption"))
+        head.addStretch(1)
+        self.state_chip = label("", role="chip")
+        head.addWidget(self.state_chip)
+        status.addLayout(head)
+        big = QHBoxLayout()
+        big.setSpacing(8)
+        self.mm_label = label("—", name="mm")
+        big.addWidget(self.mm_label)
+        self.mm_unit = label("nominal mm", name="mmunit")
+        big.addWidget(self.mm_unit, 0, Qt.AlignmentFlag.AlignBottom)
+        big.addStretch(1)
+        status.addLayout(big)
+        self.position_label = label("—", name="digits")
+        status.addWidget(self.position_label)
+        badges = QHBoxLayout()
+        badges.setSpacing(6)
+        self.low_badge, self.high_badge = Badge("low"), Badge("high")
+        badges.addWidget(self.low_badge)
+        badges.addWidget(self.high_badge)
+        badges.addStretch(1)
+        status.addSpacing(4)
+        status.addLayout(badges)
+        self.reference_label = label("Connect to read the stage.", role="caption")
+        self.reference_label.setWordWrap(True)
+        status.addWidget(self.reference_label)
+        right.addWidget(self.status_card)
+
+        # Jog controls, stacked the way the stage moves, with the travel bar alongside.
+        self.motion_card, motion = card(margins=(14, 12, 14, 12), spacing=0)
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(12)
+        grid.setVerticalSpacing(6)
+        self.travel_bar = TravelBar()
+        grid.addWidget(self.travel_bar, 0, 0, 5, 1)
         self.jog_buttons = []
         self.jog_titles = {}
         self.end_buttons = {}
+        rows = {}
         for end, sign in ((End.LOW, -1), (End.HIGH, 1)):
-            group = QVBoxLayout()
-            group.setSpacing(6)
-            self.jog_titles[end] = label("", role="heading")
-            group.addWidget(self.jog_titles[end])
+            self.jog_titles[end] = label("", role="caption")
             row = QHBoxLayout()
             row.setSpacing(6)
-            for index in range(4):
+            # Toward the top the largest step comes first, toward the bottom the smallest: the rows mirror.
+            order = range(3, -1, -1) if end is End.LOW else range(4)
+            for index in order:
                 button = QPushButton()
                 button.setProperty("role", "jog")
-                button.setMinimumHeight(46)
+                button.setMinimumHeight(44)
                 button.clicked.connect(lambda _=False, sign=sign, index=index: self.jog(sign, index))
                 row.addWidget(button, 1)
                 self.jog_buttons.append((button, sign, index))
-            group.addLayout(row)
-            jogs.addLayout(group, 1)
+            rows[end] = row
             button = QPushButton()
             button.setMinimumHeight(36)
+            # Equal widths whatever the end names are, so Home stays centred between them.
+            button.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+            button.setMinimumWidth(84)
             button.clicked.connect(lambda _=False, end=end: self.seek(end))
             self.end_buttons[end] = button
-        layout.addLayout(jogs)
-
         ends = QHBoxLayout()
-        ends.setSpacing(10)
-        self.home_button = QPushButton("Home both ends")
+        ends.setSpacing(6)
+        self.home_button = QPushButton("Home")
+        self.home_button.setToolTip("Home both ends: measure the travel between the two limit switches")
         self.home_button.setProperty("role", "primary")
         self.home_button.setMinimumHeight(36)
-        self.home_button.setFixedWidth(190)
+        self.home_button.setFixedWidth(110)
         self.home_button.clicked.connect(self.home)
         ends.addWidget(self.end_buttons[End.LOW], 1)
         ends.addWidget(self.home_button)
         ends.addWidget(self.end_buttons[End.HIGH], 1)
-        layout.addLayout(ends)
+        grid.addWidget(self.jog_titles[End.LOW], 0, 1)
+        grid.addLayout(rows[End.LOW], 1, 1)
+        grid.addLayout(ends, 2, 1)
+        grid.addLayout(rows[End.HIGH], 3, 1)
+        grid.addWidget(self.jog_titles[End.HIGH], 4, 1)
+        grid.setColumnStretch(1, 1)
+        motion.addLayout(grid)
+        right.addWidget(self.motion_card)
 
-        halves = QHBoxLayout()
-        halves.setSpacing(22)
+        # Target and speed.
+        self.target_card, layout = card(margins=(14, 12, 14, 12), spacing=10)
         self.target_group = QWidget()
         target = QHBoxLayout(self.target_group)
         target.setContentsMargins(0, 0, 0, 0)
         target.setSpacing(10)
-        target.addWidget(label("Target", role="muted"))
+        caption = label("Target", role="muted")
+        caption.setFixedWidth(48)
+        target.addWidget(caption)
         self.target_entry = QLineEdit()
         self.target_entry.setPlaceholderText("0–50")
         self.target_entry.returnPressed.connect(self.go)
@@ -130,11 +183,14 @@ class ControlPage(QWidget):
         self.go_button.setFixedWidth(64)
         self.go_button.clicked.connect(self.go)
         target.addWidget(self.go_button)
+        layout.addWidget(self.target_group)
         self.speed_group = QWidget()
         speed = QHBoxLayout(self.speed_group)
         speed.setContentsMargins(0, 0, 0, 0)
         speed.setSpacing(10)
-        speed.addWidget(label("Travel speed", role="muted"))
+        caption = label("Speed", role="muted")
+        caption.setFixedWidth(48)
+        speed.addWidget(caption)
         self.speed_slider = QSlider(Qt.Orientation.Horizontal)
         self.speed_slider.setRange(1, 10)
         self.speed_slider.setPageStep(1)
@@ -144,19 +200,15 @@ class ControlPage(QWidget):
         self.speed_label.setFixedWidth(44)
         self.speed_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         speed.addWidget(self.speed_label)
-        for half in (self.target_group, self.speed_group):
-            half.setMinimumWidth(260)
-            halves.addWidget(half, 1)
-        layout.addLayout(halves)
-
+        layout.addWidget(self.speed_group)
         self.extras = QHBoxLayout()
         self.extras.setSpacing(8)
         layout.addLayout(self.extras)
-        self.outcome_label = label("", role="muted")
+        self.outcome_label = label("", role="caption")
         self.outcome_label.setWordWrap(True)
         layout.addWidget(self.outcome_label)
-        outer.addWidget(motion)
-        outer.addWidget(self.filler, 1)
+        right.addWidget(self.target_card)
+        right.addStretch(1)
 
         saved = window.state["chart"]
         self.chart_range.setCurrentIndex(PositionChart.WINDOWS.index(saved["minutes"]))
@@ -169,12 +221,11 @@ class ControlPage(QWidget):
     # Position history -----------------------------------------------------------
 
     def show_chart(self, shown, save=False):
+        """Hide or show the chart. The camera panel takes the freed space."""
         self.chart_shown = shown
         self.chart.setVisible(shown)
         self.chart_range.setVisible(shown)
         self.chart_toggle.setText("Hide" if shown else "Show")
-        self.outer.setStretchFactor(self.chart_card, 1 if shown else 0)
-        self.filler.setVisible(not shown)
         if save:
             self.window.state["chart"]["visible"] = shown
             self.window.save_state()
@@ -194,10 +245,11 @@ class ControlPage(QWidget):
         for end in End:
             name = description.end_name(end)
             self.jog_titles[end].setText(f"Jog toward {name} (nominal mm)")
-            self.end_buttons[end].setText(f"Move to {name}")
+            self.end_buttons[end].setText(f"To {name}")
+            self.end_buttons[end].setToolTip(f"Move to the {name} end")
         self.target_entry.setPlaceholderText(f"0–{description.travel_mm:g}")
         self.home_button.setVisible(description.can_home)
-        self.speed_slider.setVisible(description.can_set_speed)
+        self.speed_group.setVisible(description.can_set_speed)
         self.speed_slider.blockSignals(True)
         self.speed_slider.setValue(mechanism.speed_percent // 10)
         self.speed_slider.blockSignals(False)
@@ -228,15 +280,15 @@ class ControlPage(QWidget):
     def show_reading(self, reading):
         description = self.window.mechanism.description
         if reading is None:
+            self.mm_label.setText("—")
             self.position_label.setText("—")
-            self.mm_label.setText("")
             self.reference_label.setText("Connect to read the stage.")
             self.low_badge.show_state(None)
             self.high_badge.show_state(None)
             self.chart.clear()
         else:
+            self.mm_label.setText(f"{reading.mm:,.3f}")
             self.position_label.setText(f"{reading.native:,} {description.native_unit}")
-            self.mm_label.setText(f"{reading.mm:,.3f} nominal mm")
             self.reference_label.setText(f"{reading.reference.value}  ·  {reading.note}  ·  {reading.raw}")
             self.low_badge.show_state(reading.low_limit)
             self.high_badge.show_state(reading.high_limit)
@@ -261,6 +313,10 @@ class ControlPage(QWidget):
         self.speed_slider.setEnabled(not window.busy and not (reading and reading.moving))
         for button in self.extra_buttons:
             button.setEnabled(ready)
+        state, text, _ = window.coarse_status()
+        if self.state_chip.text() != text or self.state_chip.property("state") != state:
+            self.state_chip.setText(text)
+            theme.restyle(self.state_chip, state=state)
 
     # Commands -----------------------------------------------------------------
 

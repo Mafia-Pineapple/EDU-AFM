@@ -1,4 +1,4 @@
-"""The main window: header with mechanism picker, Connect and Stop; sidebar; pages."""
+"""The main window: logo and module tabs across the top, each module's pages and controls beneath."""
 
 from pathlib import Path
 import sys
@@ -7,8 +7,7 @@ import time
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QFrame, QHBoxLayout, QLabel, QMainWindow,
-                               QMenu, QMessageBox, QPushButton, QSizePolicy, QStackedWidget, QToolButton,
-                               QVBoxLayout, QWidget)
+                               QMessageBox, QPushButton, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget)
 
 from ..mechanisms import REGISTRY
 from ..storage import import_legacy_tdc001
@@ -28,7 +27,7 @@ from .widgets import Mark, label
 
 SETUP_WORDING = (" Confirm both physical limits and directions have been verified, the stage is secured "
                  "and clear, and you are at the power switch.")
-SIMULATED_BANNER = "SIMULATED — no hardware is being driven"
+SIMULATED_BANNER = "SIMULATED"
 STOP_KEYS = (Qt.Key.Key_Escape, Qt.Key.Key_Space)
 STOP_KEY_GRACE_S = 1.5
 LEGACY_FILE = "tdc001_bench_settings.json"
@@ -73,54 +72,64 @@ class MainWindow(QMainWindow):
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(0)
 
-        # Top bar: sidebar toggle, logo (Home), module menu, then the current module's own controls.
+        # Top bar: the logo (Home), one tab per module, and Stop.
         header = QFrame()
         header.setObjectName("header")
         bar = QHBoxLayout(header)
-        bar.setContentsMargins(10, 8, 18, 8)
-        bar.setSpacing(10)
-        self.sidebar_toggle = QToolButton()
-        self.sidebar_toggle.setObjectName("sidebartoggle")
-        self.sidebar_toggle.setText("☰")
-        self.sidebar_toggle.setToolTip("Hide or show the sidebar")
-        self.sidebar_toggle.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.sidebar_toggle.clicked.connect(lambda: self.show_sidebar(not self.state["sidebar"], save=True))
-        bar.addWidget(self.sidebar_toggle)
-        self.home_button = Mark(asset("icon.svg"))
+        bar.setContentsMargins(12, 0, 14, 0)
+        bar.setSpacing(4)
+        self.home_button = Mark(asset("icon.svg"), size=34)
         self.home_button.setToolTip("Home")
         self.home_button.clicked.connect(lambda: self.select_module(HOME.key))
         bar.addWidget(self.home_button)
-        titles = QVBoxLayout()
-        titles.setSpacing(0)
-        brand = label("EDU AFM", name="brand")
-        brand.setContentsMargins(5, 0, 0, 0)
-        titles.addWidget(brand)
-        self.module_button = QToolButton()
-        self.module_button.setObjectName("module")
-        self.module_button.setToolTip("Switch module")
-        self.module_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        self.module_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        menu = QMenu(self.module_button)
-        self.module_actions = {}
+        bar.addSpacing(8)
+        self.module_tabs = {}
         for module in (COARSE, *PLANNED):
-            action = menu.addAction(module.menu_text)
-            action.triggered.connect(lambda _=False, key=module.key: self.select_module(key))
-            self.module_actions[module.key] = action
-        self.module_button.setMenu(menu)
-        titles.addWidget(self.module_button)
-        bar.addLayout(titles)
+            tab = QPushButton(module.name)
+            tab.setProperty("role", "tab")
+            tab.setProperty("planned", "false" if module.built else "true")
+            tab.setCheckable(True)
+            tab.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            tab.setToolTip(module.summary if module.built else f"Planned, not built yet. {module.summary}")
+            tab.clicked.connect(lambda _=False, key=module.key: self.select_module(key))
+            bar.addWidget(tab)
+            self.module_tabs[module.key] = tab
         bar.addStretch(1)
+        # Stop for the coarse stage. On other modules it appears only while a command is running,
+        # so a move started on the coarse page can always be stopped from wherever the operator is.
+        self.stop_button = QPushButton("■  STOP")
+        self.stop_button.setObjectName("stop")
+        self.stop_button.setToolTip("Stop the running command (Esc or Space)")
+        self.stop_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.stop_button.setEnabled(False)
+        self.stop_button.clicked.connect(self.stop)
+        bar.addWidget(self.stop_button)
+        header.setFixedHeight(48)
+        column.addWidget(header)
 
-        # Each module brings its own connection controls; Home has none.
+        # Sub bar: the current module's pages on the left, its own connection controls on the right.
+        subbar = QFrame()
+        subbar.setObjectName("subbar")
+        sub = QHBoxLayout(subbar)
+        sub.setContentsMargins(14, 7, 14, 7)
+        sub.setSpacing(10)
+        self.seg_stack = QStackedWidget()
+        self.seg_stack.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Preferred)
+        sub.addWidget(self.seg_stack)
+        sub.addStretch(1)
         self.module_bars = QStackedWidget()
         self.module_bars.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Preferred)
         self.bars = {HOME.key: QWidget()}
         coarse_bar = QWidget()
         coarse_row = QHBoxLayout(coarse_bar)
         coarse_row.setContentsMargins(0, 0, 0, 0)
-        coarse_row.setSpacing(12)
+        coarse_row.setSpacing(10)
         self.connection_label = label("Disconnected", role="muted")
         coarse_row.addWidget(self.connection_label)
+        self.banner = QLabel(SIMULATED_BANNER)
+        self.banner.setObjectName("banner")
+        self.banner.setToolTip("The simulated stage is selected. No hardware is being driven.")
+        coarse_row.addWidget(self.banner)
         self.mechanism_picker = QComboBox()
         self.mechanism_picker.setMinimumWidth(170)
         for key, cls in REGISTRY.items():
@@ -139,38 +148,11 @@ class MainWindow(QMainWindow):
         self.bars.update(self.planned_bars)
         for module in MODULES:
             self.module_bars.addWidget(self.bars[module.key])
-        bar.addWidget(self.module_bars)
+        sub.addWidget(self.module_bars)
+        column.addWidget(subbar)
 
-        # Stop for the coarse stage. On other modules it appears only while a command is running,
-        # so a move started on the coarse page can always be stopped from wherever the operator is.
-        self.stop_button = QPushButton("■  STOP")
-        self.stop_button.setObjectName("stop")
-        self.stop_button.setToolTip("Stop the running command (Esc or Space)")
-        self.stop_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.stop_button.setEnabled(False)
-        self.stop_button.clicked.connect(self.stop)
-        bar.addWidget(self.stop_button)
-        column.addWidget(header)
-
-        self.banner = QLabel(SIMULATED_BANNER)
-        self.banner.setObjectName("banner")
-        self.banner.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        column.addWidget(self.banner)
-
-        # Body: a sidebar that can be hidden, and the current module's pages.
-        body = QHBoxLayout()
-        body.setContentsMargins(0, 0, 0, 0)
-        body.setSpacing(0)
-        self.sidebar = QFrame()
-        self.sidebar.setObjectName("sidebar")
-        self.sidebar.setFixedWidth(158)
-        side = QVBoxLayout(self.sidebar)
-        side.setContentsMargins(0, 0, 0, 0)
-        self.side_stack = QStackedWidget()
-        side.addWidget(self.side_stack)
-        body.addWidget(self.sidebar)
         content = QVBoxLayout()
-        content.setContentsMargins(18, 10, 18, 12)
+        content.setContentsMargins(14, 10, 14, 12)
         content.setSpacing(6)
         self.fault_label = label("", name="fault")
         self.notice_label = label("", name="notice")
@@ -180,8 +162,7 @@ class MainWindow(QMainWindow):
             content.addWidget(line)
         self.modules = QStackedWidget()
         content.addWidget(self.modules, 1)
-        body.addLayout(content, 1)
-        column.addLayout(body, 1)
+        column.addLayout(content, 1)
 
         self.home_page = HomePage(self)
         self.app_settings = AppSettingsPage(self)
@@ -197,7 +178,6 @@ class MainWindow(QMainWindow):
              ("Log", self.log_page), ("Settings", self.settings_page)))
         for module in PLANNED:
             self.add_module((("Overview", self.planned_pages[module.key]),))
-        self.show_sidebar(state["sidebar"])
 
         QApplication.instance().installEventFilter(self)
         self.offer_legacy_settings()
@@ -206,33 +186,27 @@ class MainWindow(QMainWindow):
         self.select_module(state["module"] if state["module"] in BY_KEY else HOME.key)
 
     def add_module(self, pages):
-        """Add one module's sidebar items and pages, in the order of MODULES. Returns (nav group, page stack)."""
+        """Add one module's page buttons and pages, in the order of MODULES. Returns (button group, page stack)."""
         stack = QStackedWidget()
         items = QWidget()
-        column = QVBoxLayout(items)
-        column.setContentsMargins(10, 14, 10, 14)
-        column.setSpacing(4)
+        row = QHBoxLayout(items)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(4)
         group = QButtonGroup(self)
         for index, (name, page) in enumerate(pages):
             button = QPushButton(name)
             button.setProperty("role", "nav")
             button.setCheckable(True)
             button.setChecked(index == 0)
+            button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             button.clicked.connect(lambda _=False, index=index: stack.setCurrentIndex(index))
             group.addButton(button, index)
-            column.addWidget(button)
+            row.addWidget(button)
             stack.addWidget(page)
-        column.addStretch(1)
-        self.side_stack.addWidget(items)
+        row.addStretch(1)       # keep the buttons their own width in a module with fewer pages
+        self.seg_stack.addWidget(items)
         self.modules.addWidget(stack)
         return group, stack
-
-    def show_sidebar(self, shown, save=False):
-        self.sidebar.setVisible(shown)
-        self.sidebar_toggle.setToolTip("Hide the sidebar" if shown else "Show the sidebar")
-        if save:
-            self.state["sidebar"] = shown
-            self.save_state()
 
     # Small helpers --------------------------------------------------------------
 
@@ -271,7 +245,7 @@ class MainWindow(QMainWindow):
         self.stop_button.setVisible(on_coarse or self.busy)
         self.stop_button.setText("■  STOP" if on_coarse else "■  STOP COARSE STAGE")
         self.stop_button.setEnabled(self.busy and self.bridge.active)
-        self.banner.setVisible(on_coarse and self.mechanism.description.simulated)
+        self.banner.setVisible(self.mechanism.description.simulated)
         self.control.update_enabled()
         self.trials_page.update_enabled()
         self.app_settings.update_enabled()
@@ -308,14 +282,15 @@ class MainWindow(QMainWindow):
     # Modules ----------------------------------------------------------------------
 
     def select_module(self, key):
-        """Show a module: its pages, its sidebar items and its own controls in the top bar."""
+        """Show a module: its pages, its page buttons and its own controls under the tabs."""
         if key not in BY_KEY:
             return
         index = [module.key for module in MODULES].index(key)
         self.current_module = key
-        self.module_button.setText(BY_KEY[key].name)
+        for tab_key, tab in self.module_tabs.items():
+            tab.setChecked(tab_key == key)
         self.modules.setCurrentIndex(index)
-        self.side_stack.setCurrentIndex(index)
+        self.seg_stack.setCurrentIndex(index)
         self.module_bars.setCurrentIndex(index)
         if self.state["module"] != key:
             self.state["module"] = key

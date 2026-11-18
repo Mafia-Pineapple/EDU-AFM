@@ -17,7 +17,7 @@ class Store:
     def defaults(self):
         return {"mechanism": "simulated", "theme": "dark", "window": [1100, 720],
                 "data_dir": str(self.default_data_dir), "mechanisms": {}, "trials": {},
-                "module": "home", "sidebar": True, "chart": {"visible": True, "minutes": 5}}
+                "module": "home", "chart": {"visible": True, "minutes": 5}}
 
     def load(self):
         """Return saved settings. Any missing or invalid value falls back to its default."""
@@ -34,8 +34,6 @@ class Store:
             state["theme"] = saved["theme"]
         if isinstance(saved.get("module"), str) and saved["module"]:
             state["module"] = saved["module"]
-        if type(saved.get("sidebar")) is bool:
-            state["sidebar"] = saved["sidebar"]
         chart = saved.get("chart")
         if (isinstance(chart, dict) and type(chart.get("visible")) is bool
                 and type(chart.get("minutes")) is int and chart["minutes"] in CHART_MINUTES):

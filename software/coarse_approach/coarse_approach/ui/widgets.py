@@ -74,11 +74,15 @@ class Mark(QAbstractButton):
 
 
 class TravelBar(QWidget):
-    """Where the carriage is along its travel, with each end lighting up at its switch."""
+    """Where the carriage is along its travel: the low end at the top, as the stage is mounted.
+
+    Each end lights up when its limit switch is active. The marker is faint until both ends are measured.
+    """
 
     def __init__(self):
         super().__init__()
-        self.setMinimumHeight(32)
+        self.setFixedWidth(18)
+        self.setMinimumHeight(120)
         self.fraction = None
         self.estimated = True
         self.low = self.high = False
@@ -86,6 +90,7 @@ class TravelBar(QWidget):
 
     def set_ends(self, low_name, high_name):
         self.low_name, self.high_name = low_name, high_name
+        self.setToolTip(f"Travel: {low_name} at the top, {high_name} at the bottom")
         self.update()
 
     def show_reading(self, reading, travel_mm):
@@ -98,33 +103,23 @@ class TravelBar(QWidget):
         self.update()
 
     def paintEvent(self, event):
+        palette = theme.current
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        width, height = self.width(), self.height()
-        track = QRectF(8, 6, width - 16, 8)
+        centre = self.width() / 2
+        track = QRectF(centre - 3, 9, 6, self.height() - 18)
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor("#27494c"))
-        painter.drawRoundedRect(track, 4, 4)
-        warn, idle = QColor("#ffd286"), QColor("#5d8580")
-        for active, x in ((self.low, track.left()), (self.high, track.right())):
-            painter.setBrush(warn if active else idle)
-            painter.drawRoundedRect(QRectF(x - 3, 2, 6, 16), 3, 3)
+        painter.setBrush(QColor(palette["raised"]))
+        painter.drawRoundedRect(track, 3, 3)
+        for active, y in ((self.low, track.top()), (self.high, track.bottom())):
+            painter.setBrush(QColor(palette["warn_bg"] if active else palette["border"]))
+            painter.drawRoundedRect(QRectF(centre - 8, y - 3, 16, 6), 3, 3)
         if self.fraction is not None:
-            x = track.left() + self.fraction * track.width()
-            colour = QColor("#96ecd1")
+            colour = QColor(palette["accent"])
             if self.estimated:
-                colour.setAlpha(120)
+                colour.setAlpha(110)
             painter.setBrush(colour)
-            painter.drawEllipse(QPointF(x, track.center().y()), 7, 7)
-        painter.setPen(QColor("#7fa39c"))
-        font = painter.font()
-        font.setPointSizeF(7.5)
-        painter.setFont(font)
-        flags = Qt.AlignmentFlag.AlignBottom
-        painter.drawText(QRectF(8, 0, width / 2, height), flags | Qt.AlignmentFlag.AlignLeft,
-                         f"{self.low_name} · 0 mm")
-        painter.drawText(QRectF(width / 2 - 8, 0, width / 2, height), flags | Qt.AlignmentFlag.AlignRight,
-                         self.high_name)
+            painter.drawEllipse(QPointF(centre, track.top() + self.fraction * track.height()), 7, 7)
 
 
 class PositionChart(QWidget):

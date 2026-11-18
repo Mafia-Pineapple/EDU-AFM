@@ -307,24 +307,30 @@ class ShellTests(WindowCase):
         window = self.fresh()
         self.assertEqual(window.current_module, "home")
         self.assertTrue(window.home_page.isVisible())
-        self.assertEqual(window.module_button.text(), "Home")
+        self.assertFalse(any(tab.isChecked() for tab in window.module_tabs.values()))
 
-    def test_module_menu_lists_the_modules_but_not_home(self):
+    def test_module_tabs_list_the_modules_but_not_home(self):
         window = self.fresh()
-        self.assertEqual(list(window.module_actions), ["coarse", "nanopositioner", "demodulator", "cantilever"])
-        self.assertEqual(window.module_actions["coarse"].text(), "Coarse approach")
+        self.assertEqual(list(window.module_tabs), ["coarse", "nanopositioner", "demodulator", "cantilever"])
+        self.assertEqual([tab.text() for tab in window.module_tabs.values()],
+                         ["Coarse approach", "Nanopositioner", "Demodulator", "Cantilever readout"])
+        self.assertTrue(all(tab.isVisible() for tab in window.module_tabs.values()))
+        self.assertEqual(window.module_tabs["coarse"].property("planned"), "false")
         for key in ("nanopositioner", "demodulator", "cantilever"):
-            self.assertIn("planned", window.module_actions[key].text())
-        self.assertEqual([action.text() for action in window.module_button.menu().actions()],
-                         [action.text() for action in window.module_actions.values()])
+            self.assertEqual(window.module_tabs[key].property("planned"), "true")
+            self.assertIn("Planned", window.module_tabs[key].toolTip())
 
-    def test_module_menu_switches_module(self):
+    def test_module_tab_switches_module_and_shows_which_is_open(self):
         window = self.fresh()
-        window.module_actions["coarse"].trigger()
+        window.module_tabs["coarse"].click()
         self.assertEqual(window.current_module, "coarse")
-        self.assertEqual(window.module_button.text(), "Coarse approach")
         self.assertTrue(window.control.isVisible())
         self.assertFalse(window.home_page.isVisible())
+        self.assertEqual([key for key, tab in window.module_tabs.items() if tab.isChecked()], ["coarse"])
+        window.module_tabs["demodulator"].click()
+        self.assertEqual([key for key, tab in window.module_tabs.items() if tab.isChecked()], ["demodulator"])
+        window.home_button.click()
+        self.assertFalse(any(tab.isChecked() for tab in window.module_tabs.values()))
 
     def test_logo_is_the_home_button(self):
         window = self.fresh()
@@ -407,27 +413,39 @@ class ShellTests(WindowCase):
 
     # Sidebar ---------------------------------------------------------------------
 
-    def test_each_module_has_its_own_sidebar_items(self):
+    def test_each_module_has_its_own_page_buttons_under_the_tabs(self):
         window = self.fresh()
         self.assertEqual([button.text() for button in window.home_nav.buttons()], ["Overview", "Settings"])
         self.assertEqual([button.text() for button in window.nav.buttons()], ["Control", "Trials", "Log", "Settings"])
+        self.assertTrue(all(button.isVisible() for button in window.home_nav.buttons()))
+        self.assertFalse(any(button.isVisible() for button in window.nav.buttons()))
         window.home_nav.buttons()[1].click()
         self.assertTrue(window.app_settings.isVisible())
         window.select_module("coarse")
+        self.assertTrue(all(button.isVisible() for button in window.nav.buttons()))
         self.assertTrue(window.control.isVisible())
         self.assertFalse(window.app_settings.isVisible())
+        window.nav.buttons()[1].click()
+        self.assertTrue(window.trials_page.isVisible())
 
-    def test_sidebar_can_be_hidden_and_shown_and_persists(self):
+    def test_there_is_no_sidebar(self):
         window = self.fresh()
-        self.assertTrue(window.sidebar.isVisible())
-        window.sidebar_toggle.click()
-        self.assertFalse(window.sidebar.isVisible())
-        self.assertFalse(self.store.load()["sidebar"])
-        self.shut(window)
-        again = self.fresh()
-        self.assertFalse(again.sidebar.isVisible())
-        again.sidebar_toggle.click()
-        self.assertTrue(again.sidebar.isVisible())
+        self.assertFalse(hasattr(window, "sidebar"))
+        self.assertFalse(hasattr(window, "sidebar_toggle"))
+        self.assertNotIn("sidebar", self.store.load())
+
+    def test_page_buttons_sit_in_one_row_under_the_tabs(self):
+        window = self.fresh()
+        window.select_module("coarse")
+        app().processEvents()
+        tops = {button.mapTo(window, button.rect().topLeft()).y() for button in window.nav.buttons()}
+        self.assertEqual(len(tops), 1)
+        tab_bottom = max(tab.mapTo(window, tab.rect().bottomLeft()).y() for tab in window.module_tabs.values())
+        self.assertGreater(min(tops), tab_bottom - 2)
+        connect_top = window.connect_button.mapTo(window, window.connect_button.rect().topLeft()).y()
+        self.assertGreater(connect_top, tab_bottom - 2)      # the module's own controls share that row
+        stop_top = window.stop_button.mapTo(window, window.stop_button.rect().topLeft()).y()
+        self.assertLess(stop_top, tab_bottom)                # Stop stays in the top bar
 
     def test_theme_and_data_folder_live_in_home_settings_not_coarse_settings(self):
         window = self.fresh()
@@ -484,7 +502,7 @@ class ShellTests(WindowCase):
 class ChartTests(WindowCase):
     def test_chart_is_titled_position_history_and_defaults_to_five_minutes(self):
         window = self.open(connect=False)
-        self.assertEqual(window.control.chart_title.text(), "POSITION HISTORY")
+        self.assertEqual(window.control.chart_title.text(), "Position history")
         self.assertEqual(window.control.chart.window_minutes, 5)
         self.assertEqual(window.control.chart_range.currentText(), "5 min")
         self.assertEqual([window.control.chart_range.itemData(i) for i in range(3)], [1, 5, 15])
@@ -532,25 +550,63 @@ class ChartTests(WindowCase):
 
 
 class LayoutTests(WindowCase):
-    def test_motion_controls_are_symmetrical(self):
+    def spans(self, widget, parent):
+        origin = widget.mapTo(parent, widget.rect().topLeft())
+        return origin.x(), origin.x() + widget.width(), origin.y(), origin.y() + widget.height()
+
+    def test_control_page_has_two_columns_with_the_camera_on_the_left(self):
+        window = self.open(connect=False)
+        app().processEvents()
+        control = window.control
+        camera = self.spans(control.camera_card, control)
+        chart = self.spans(control.chart_card, control)
+        status = self.spans(control.status_card, control)
+        jog = self.spans(control.motion_card, control)
+        self.assertLess(camera[1], status[0])           # camera left of status
+        self.assertLess(chart[1], jog[0])
+        self.assertLess(camera[3], chart[2] + 1)        # history under the camera
+        self.assertLess(status[3], jog[2] + 1)          # jog under status
+        self.assertGreater(camera[1] - camera[0], status[1] - status[0])    # the left column is the wider one
+        self.assertIn("No camera", control.camera_label.text())
+
+    def test_jog_controls_are_stacked_top_above_bottom_and_mirror_each_other(self):
         window = self.open(connect=False)
         app().processEvents()
         control = window.control
         card = control.motion_card
-        width = card.width()
-
-        def span(widget):
-            left = widget.mapTo(card, widget.rect().topLeft()).x()
-            return left, left + widget.width()
-
-        home = span(control.home_button)
-        self.assertAlmostEqual((home[0] + home[1]) / 2, width / 2, delta=3)
-        low, high = span(control.end_buttons[End.LOW]), span(control.end_buttons[End.HIGH])
-        self.assertAlmostEqual(low[0], width - high[1], delta=3)
+        up = [self.spans(self.jog_button(-1, index), card) for index in range(4)]
+        down = [self.spans(self.jog_button(1, index), card) for index in range(4)]
+        home = self.spans(control.home_button, card)
+        low, high = self.spans(control.end_buttons[End.LOW], card), self.spans(control.end_buttons[End.HIGH], card)
+        self.assertTrue(all(span[3] <= home[2] for span in up))         # toward-top row above Home
+        self.assertTrue(all(span[2] >= home[3] for span in down))       # toward-bottom row below Home
+        # The two rows mirror each other: the smallest steps sit nearest the same edge they would on a dial,
+        # largest-to-smallest going up, smallest-to-largest going down.
+        self.assertEqual([span[0] for span in up], sorted((span[0] for span in up), reverse=True))
+        self.assertEqual([span[0] for span in down], sorted(span[0] for span in down))
+        for index in range(4):
+            self.assertAlmostEqual(up[index][1] - up[index][0], down[index][1] - down[index][0], delta=2)
+        # Home is centred between the two end buttons, which are the same width.
         self.assertAlmostEqual(low[1] - low[0], high[1] - high[0], delta=3)
-        target, speed = span(control.target_group), span(control.speed_group)
-        self.assertAlmostEqual(target[0], width - speed[1], delta=3)
-        self.assertAlmostEqual(target[1] - target[0], speed[1] - speed[0], delta=3)
+        self.assertAlmostEqual(home[0] - low[1], high[0] - home[1], delta=3)
+        self.assertLess(low[1], home[0])
+        self.assertLess(home[1], high[0])
+
+    def test_travel_bar_is_vertical_beside_the_jog_controls(self):
+        window = self.open(connect=False)
+        app().processEvents()
+        bar = window.control.travel_bar
+        self.assertGreater(bar.height(), 3 * bar.width())
+        bar_span = self.spans(bar, window.control.motion_card)
+        self.assertLess(bar_span[1], self.spans(window.control.home_button, window.control.motion_card)[0])
+
+    def test_reading_shows_millimetres_large_and_counts_beside_it(self):
+        window = self.open()
+        control = window.control
+        self.assertEqual(control.position_label.text(), "400,000 counts")
+        self.assertEqual(control.mm_label.text(), "20.000")
+        self.assertEqual(control.mm_unit.text(), "nominal mm")
+        self.assertGreater(control.mm_label.font().pointSizeF(), control.position_label.font().pointSizeF())
 
     def test_jog_buttons_show_a_step_size_mark_and_the_distance(self):
         window = self.open(connect=False)
@@ -566,6 +622,28 @@ class LayoutTests(WindowCase):
         self.assertIn("Consolas", sheet)
         self.assertNotIn("Cascadia", sheet)
         self.assertEqual(theme.FONT_FAMILY, "Segoe UI")
+
+    def test_themes_are_neutral_grey_with_one_pink(self):
+        from coarse_approach.ui import theme
+
+        def channels(colour):
+            return [int(colour[i:i + 2], 16) for i in (1, 3, 5)]
+
+        for name, palette in theme.PALETTES.items():
+            for key in ("bg", "surface", "raised", "border"):
+                red, green, blue = channels(palette[key])
+                self.assertLess(max(red, green, blue) - min(red, green, blue), 14, f"{name} {key} is not neutral")
+            for key in ("fill", "accent"):
+                red, green, blue = channels(palette[key])
+                self.assertGreater(red, blue + 30, f"{name} {key} is not pink")
+                self.assertGreater(blue, green + 40, f"{name} {key} is not pink")
+            # "Ready" keeps its own green, so it cannot be mistaken for the red of a fault.
+            red, green, blue = channels(palette["good"])
+            self.assertGreater(green, red + 60, name)
+            self.assertGreater(green, blue + 40, name)
+        sheet = app().styleSheet()
+        self.assertNotIn("#22c66a", sheet)      # no green left on the tabs
+        self.assertEqual(theme.PALETTES["dark"]["chrome"], theme.PALETTES["light"]["chrome"])   # one dark top bar
 
 
 class SettingsTests(WindowCase):

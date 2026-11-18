@@ -21,7 +21,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(state["data_dir"], str(self.root / "data"))
         self.assertEqual(state["mechanisms"], {})
         self.assertEqual(state["module"], "home")
-        self.assertIs(state["sidebar"], True)
+        self.assertNotIn("sidebar", state)
         self.assertEqual(state["chart"], {"visible": True, "minutes": 5})
 
     def test_round_trip(self):
@@ -62,15 +62,10 @@ class StoreTests(unittest.TestCase):
         self.store.save(state)
         self.assertEqual(self.store.load()["module"], "coarse")
         self.assertEqual(self.store.load()["chart"], {"visible": False, "minutes": 15})
-        state["sidebar"] = False
-        self.store.save(state)
-        self.assertIs(self.store.load()["sidebar"], False)
-        state["sidebar"] = "no"
         state["module"] = 5
         state["chart"] = {"visible": "yes", "minutes": 7}
         self.store.save(state)
         self.assertEqual(self.store.load()["module"], "home")
-        self.assertIs(self.store.load()["sidebar"], True)
         self.assertEqual(self.store.load()["chart"], {"visible": True, "minutes": 5})
 
     def test_save_is_atomic_and_leaves_no_tmp(self):

@@ -33,7 +33,9 @@ This produces `dist\EDU-AFM Coarse Approach\EDU-AFM Coarse Approach.exe`. Copy t
 
 ## Modules
 
-The menu beside the logo switches module, and the logo itself goes **Home**. Home shows the status of each component (ready, not connected, moving, fault, or not built) and holds the app-wide settings: theme and data folder. The ☰ button hides or shows the sidebar.
+The tabs across the top switch module, and the logo goes **Home**. The row under the tabs holds the current module's pages on the left and its own connection controls on the right. Home shows the status of each component (ready, not connected, moving, fault, or not built) and holds the app-wide settings: theme and data folder.
+
+The coarse approach Control page has the camera view on the left with the position history under it, and the live reading, jog controls, target and speed on the right. The camera view is a placeholder: nothing is captured or shown until a camera is added. The jog controls are stacked the way the stage moves, toward the top above and toward the bottom below.
 
 **Coarse approach** is the only module that is built. Its mechanism picker, Connect button and simulation banner appear only on its own pages. Its STOP button also appears on every other page while a command is running, so a move can always be stopped.
 
