@@ -66,6 +66,12 @@ class SurfaceDataTests(unittest.TestCase):
         self.assertEqual(colours[2, 0, 0], colours[2, 0, 1])                # grey: red equals green
         self.assertNotEqual(colours[0, 0, 0], colours[0, 0, 1])             # scanned: coloured
 
+    def test_heights_are_drawn_in_pink(self):
+        for level in (0.2, 0.5, 0.8):
+            red, green, blue, _ = height_colours(level)
+            self.assertGreater(red, blue)
+            self.assertGreater(blue, green)
+
     def test_higher_is_brighter(self):
         brightness = height_colours(np.linspace(0, 1, 11))[:, :3].sum(axis=1)
         self.assertTrue((np.diff(brightness) > 0).all())

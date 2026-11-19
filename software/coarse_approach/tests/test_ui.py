@@ -551,6 +551,35 @@ class ChartTests(WindowCase):
         self.assertEqual(len(window.control.chart.samples), 1)
 
 
+class WindowSizeTests(WindowCase):
+    def test_closing_while_maximized_keeps_the_normal_size_and_remembers_maximized(self):
+        window = self.open(connect=False)
+        window.resize(1150, 760)
+        app().processEvents()
+        window.showMaximized()
+        app().processEvents()
+        self.shut(window)
+        saved = self.store.load()
+        self.assertEqual(saved["window"], [1150, 760])
+        self.assertTrue(saved["maximized"])
+
+    def test_closing_a_normal_window_saves_its_size_and_not_maximized(self):
+        window = self.open(connect=False)
+        window.resize(1150, 760)
+        app().processEvents()
+        self.shut(window)
+        saved = self.store.load()
+        self.assertEqual(saved["window"], [1150, 760])
+        self.assertFalse(saved["maximized"])
+
+    def test_a_saved_size_that_nearly_fills_the_screen_opens_at_the_default_instead(self):
+        window = self.open(connect=False)
+        self.assertEqual(window.opening_size([1917, 1000], room=(1920, 1040)), (1280, 800))
+        self.assertEqual(window.opening_size([1150, 760], room=(1920, 1040)), (1150, 760))
+        # On a small screen the default is cut down to fit, but never below the window's minimum size.
+        self.assertEqual(window.opening_size([1366, 700], room=(1366, 728)), (1229, 700))
+
+
 class LayoutTests(WindowCase):
     def spans(self, widget, parent):
         origin = widget.mapTo(parent, widget.rect().topLeft())

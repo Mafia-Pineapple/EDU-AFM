@@ -38,7 +38,7 @@ def main(argv=None):
     data_dir = options.data_dir or Path(documents or Path.home()) / "EDU-AFM Coarse Approach"
     store = Store(settings_dir, data_dir)
     window = MainWindow(store, store.load())
-    window.show()
+    window.show_as_saved()
 
     if options.smoke:
         return smoke(app, window)

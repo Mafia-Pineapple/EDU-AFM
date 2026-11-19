@@ -62,7 +62,7 @@ class MainWindow(QMainWindow):
         if asset("icon.ico").exists():
             self.setWindowIcon(QIcon(str(asset("icon.ico"))))
         self.setMinimumSize(1000, 700)
-        self.resize(*state["window"])
+        self.resize(*self.opening_size(state["window"]))
         theme.apply(QApplication.instance(), state["theme"])
 
         root = QWidget()
@@ -459,6 +459,30 @@ class MainWindow(QMainWindow):
                 return True     # a second tap after stopping must not press whatever now has focus
         return super().eventFilter(watched, event)
 
+    def opening_size(self, saved, room=None):
+        """The saved window size, or the default if the saved one would nearly fill the screen.
+
+        A window that large is awkward to move and resize; one that should fill the screen is maximized.
+        `room` is the usable screen size as (width, height); it is read from the screen when not given.
+        """
+        if room is None:
+            screen = self.screen() or QApplication.primaryScreen()
+            if screen is None:
+                return tuple(saved)
+            room = screen.availableGeometry().width(), screen.availableGeometry().height()
+        if saved[0] <= 0.9 * room[0] and saved[1] <= 0.9 * room[1]:
+            return tuple(saved)
+        width, height = self.store.defaults()["window"]
+        return (max(self.minimumWidth(), min(width, int(0.9 * room[0]))),
+                max(self.minimumHeight(), min(height, int(0.9 * room[1]))))
+
+    def show_as_saved(self):
+        """Show the window the way it was left: maximized if it was closed maximized."""
+        if self.state.get("maximized"):
+            self.showMaximized()
+        else:
+            self.show()
+
     def closeEvent(self, event):
         if self.bridge.active:
             # Stop and disconnect first; the window closes when the session confirms it has ended.
@@ -469,6 +493,9 @@ class MainWindow(QMainWindow):
             self.bridge.close()
             return
         QApplication.instance().removeEventFilter(self)
-        self.state["window"] = [self.width(), self.height()]
+        # The size the window has when it is not maximized, so it never reopens as a near-full-screen window.
+        size = self.normalGeometry().size() if self.isMaximized() else self.size()
+        self.state["window"] = [size.width(), size.height()]
+        self.state["maximized"] = self.isMaximized()
         self.store.save(self.state)
         event.accept()

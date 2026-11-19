@@ -10,13 +10,17 @@ RELIEF = 0.4                        # height of the tallest feature, in the view
 UNSCANNED = (0.22, 0.22, 0.25, 1.0)
 
 
+# Heights from lowest to highest: deep plum, magenta, the app's pink, then almost white.
+HEIGHT_STOPS = (0.0, 0.4, 0.75, 1.0)
+HEIGHT_RGB = ((0.20, 0.04, 0.13), (0.78, 0.16, 0.48), (1.00, 0.50, 0.74), (1.00, 0.95, 0.97))
+
+
 def height_colours(level):
-    """Colour for heights scaled 0 to 1: dark red-brown through orange to pale yellow. Returns RGBA."""
+    """Colour for heights scaled 0 to 1, in the app's pink. Higher is brighter. Returns RGBA."""
     level = np.clip(np.asarray(level, dtype=float), 0.0, 1.0)
     colours = np.ones(level.shape + (4,), dtype=np.float32)
-    colours[..., 0] = np.clip(0.16 + 2.0 * level, 0.0, 1.0)
-    colours[..., 1] = np.clip(2.0 * level - 0.45, 0.0, 1.0)
-    colours[..., 2] = np.clip(2.2 * level - 1.2, 0.0, 1.0)
+    for channel in range(3):
+        colours[..., channel] = np.interp(level, HEIGHT_STOPS, [rgb[channel] for rgb in HEIGHT_RGB])
     return colours
 
 

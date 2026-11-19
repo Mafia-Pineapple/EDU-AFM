@@ -15,7 +15,7 @@ class Store:
         self.default_data_dir = Path(default_data_dir)
 
     def defaults(self):
-        return {"mechanism": "simulated", "theme": "dark", "window": [1100, 720],
+        return {"mechanism": "simulated", "theme": "dark", "window": [1280, 800], "maximized": False,
                 "data_dir": str(self.default_data_dir), "mechanisms": {}, "trials": {},
                 "module": "home", "chart": {"visible": True, "minutes": 5}}
 
@@ -42,6 +42,8 @@ class Store:
         if (isinstance(window, list) and len(window) == 2
                 and all(type(side) is int and 200 <= side <= 10_000 for side in window)):
             state["window"] = window
+        if type(saved.get("maximized")) is bool:
+            state["maximized"] = saved["maximized"]
         if isinstance(saved.get("data_dir"), str) and saved["data_dir"].strip():
             state["data_dir"] = saved["data_dir"]
         for section in ("mechanisms", "trials"):        # one sub-section per mechanism key
