@@ -1,21 +1,19 @@
 """The Control page, laid out like a slicer's device page.
 
 Left column: the camera view (a placeholder until a camera exists) above the position history.
-Right column: the live reading, then the jog controls stacked the way the stage moves
-(toward the top above, Home in the middle, toward the bottom below), then target and speed.
+Right column: the live reading, then the jog dial (toward the top in its upper half, Home at the hub,
+toward the bottom in its lower half) with the end buttons beside it, then target and speed.
 """
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLineEdit, QPushButton, QSizePolicy,
-                               QSlider, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QLineEdit, QPushButton, QSlider, QVBoxLayout, QWidget
 
 from ..mechanisms.base import End, Reference
 from ..trials import parse_number
 from . import theme
-from .widgets import Badge, PositionChart, TravelBar, card, label
+from .widgets import Badge, JogDial, PositionChart, TravelBar, card, label
 
 
-JOG_MARKS = ("▂", "▂▅", "▂▅▇", "▂▄▆█")      # step size at a glance, smallest to largest
 HOME_QUESTION = ("Home both ends? The app seeks the nearest estimated end first, then traverses "
                  "to the other. This can take several minutes.")
 
@@ -112,57 +110,34 @@ class ControlPage(QWidget):
         status.addWidget(self.reference_label)
         right.addWidget(self.status_card)
 
-        # Jog controls, stacked the way the stage moves, with the travel bar alongside.
+        # Jog controls: a round dial with the travel bar on one side and the end buttons on the other.
+        # The card takes the spare height in the column, so the dial grows with the window.
         self.motion_card, motion = card(margins=(14, 12, 14, 12), spacing=0)
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(12)
-        grid.setVerticalSpacing(6)
+        row = QHBoxLayout()
+        row.setSpacing(12)
         self.travel_bar = TravelBar()
-        grid.addWidget(self.travel_bar, 0, 0, 5, 1)
-        self.jog_buttons = []
-        self.jog_titles = {}
+        row.addWidget(self.travel_bar)
+        self.dial = JogDial()
+        self.dial.jog_clicked.connect(self.jog)
+        self.dial.home_clicked.connect(self.home)
+        self.jog_buttons = [(region, sign, index) for (sign, index), region in self.dial.jog.items()]
+        self.home_button = self.dial.home
+        self.home_button.setToolTip("Home both ends: measure the travel between the two limit switches")
+        row.addWidget(self.dial, 1)
+        side = QVBoxLayout()
         self.end_buttons = {}
-        rows = {}
-        for end, sign in ((End.LOW, -1), (End.HIGH, 1)):
-            self.jog_titles[end] = label("", role="caption")
-            row = QHBoxLayout()
-            row.setSpacing(6)
-            # Toward the top the largest step comes first, toward the bottom the smallest: the rows mirror.
-            order = range(3, -1, -1) if end is End.LOW else range(4)
-            for index in order:
-                button = QPushButton()
-                button.setProperty("role", "jog")
-                button.setMinimumHeight(44)
-                button.clicked.connect(lambda _=False, sign=sign, index=index: self.jog(sign, index))
-                row.addWidget(button, 1)
-                self.jog_buttons.append((button, sign, index))
-            rows[end] = row
+        for end in End:
             button = QPushButton()
-            button.setMinimumHeight(36)
-            # Equal widths whatever the end names are, so Home stays centred between them.
-            button.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-            button.setMinimumWidth(84)
+            button.setMinimumHeight(40)
+            button.setFixedWidth(104)       # the same width whatever the end names are
             button.clicked.connect(lambda _=False, end=end: self.seek(end))
             self.end_buttons[end] = button
-        ends = QHBoxLayout()
-        ends.setSpacing(6)
-        self.home_button = QPushButton("Home")
-        self.home_button.setToolTip("Home both ends: measure the travel between the two limit switches")
-        self.home_button.setProperty("role", "primary")
-        self.home_button.setMinimumHeight(36)
-        self.home_button.setFixedWidth(110)
-        self.home_button.clicked.connect(self.home)
-        ends.addWidget(self.end_buttons[End.LOW], 1)
-        ends.addWidget(self.home_button)
-        ends.addWidget(self.end_buttons[End.HIGH], 1)
-        grid.addWidget(self.jog_titles[End.LOW], 0, 1)
-        grid.addLayout(rows[End.LOW], 1, 1)
-        grid.addLayout(ends, 2, 1)
-        grid.addLayout(rows[End.HIGH], 3, 1)
-        grid.addWidget(self.jog_titles[End.HIGH], 4, 1)
-        grid.setColumnStretch(1, 1)
-        motion.addLayout(grid)
-        right.addWidget(self.motion_card)
+        side.addWidget(self.end_buttons[End.LOW])
+        side.addStretch(1)
+        side.addWidget(self.end_buttons[End.HIGH])
+        row.addLayout(side)
+        motion.addLayout(row)
+        right.addWidget(self.motion_card, 1)
 
         # Target and speed.
         self.target_card, layout = card(margins=(14, 12, 14, 12), spacing=10)
@@ -208,7 +183,6 @@ class ControlPage(QWidget):
         self.outcome_label.setWordWrap(True)
         layout.addWidget(self.outcome_label)
         right.addWidget(self.target_card)
-        right.addStretch(1)
 
         saved = window.state["chart"]
         self.chart_range.setCurrentIndex(PositionChart.WINDOWS.index(saved["minutes"]))
@@ -244,7 +218,6 @@ class ControlPage(QWidget):
         self.travel_bar.set_ends(description.low_name, description.high_name)
         for end in End:
             name = description.end_name(end)
-            self.jog_titles[end].setText(f"Jog toward {name} (nominal mm)")
             self.end_buttons[end].setText(f"To {name}")
             self.end_buttons[end].setToolTip(f"Move to the {name} end")
         self.target_entry.setPlaceholderText(f"0–{description.travel_mm:g}")
@@ -271,8 +244,9 @@ class ControlPage(QWidget):
         steps = mechanism.jog_steps()
         for button, sign, index in self.jog_buttons:
             distance = mechanism.native_to_mm(steps[index]) - mechanism.native_to_mm(0)
-            button.setText(f"{JOG_MARKS[index]}\n{sign * distance:+.3f}")
-            button.setToolTip(f"{sign * steps[index]:+,} {mechanism.description.native_unit} "
+            button.setText(f"{sign * distance:+.3f}")
+            toward = mechanism.description.end_name(End.LOW if sign < 0 else End.HIGH)
+            button.setToolTip(f"Jog toward the {toward}: {sign * steps[index]:+,} {mechanism.description.native_unit} "
                               f"(about {distance:.3f} nominal mm)")
 
     # Readings -----------------------------------------------------------------

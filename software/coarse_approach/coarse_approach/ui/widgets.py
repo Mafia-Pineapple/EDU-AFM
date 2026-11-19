@@ -1,12 +1,12 @@
-"""Small custom widgets: cards, limit badges, the travel bar and the position chart."""
+"""Small custom widgets: cards, limit badges, the travel bar, the jog dial and the position chart."""
 
 from collections import deque
 import time
 
-from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QPainter
+from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtWidgets import QAbstractButton, QFrame, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QAbstractButton, QFrame, QLabel, QSizePolicy, QToolTip, QVBoxLayout, QWidget
 import pyqtgraph as pg
 
 from ..mechanisms.base import Reference
@@ -120,6 +120,191 @@ class TravelBar(QWidget):
                 colour.setAlpha(110)
             painter.setBrush(colour)
             painter.drawEllipse(QPointF(centre, track.top() + self.fraction * track.height()), 7, 7)
+
+
+class DialRegion:
+    """One clickable region of the jog dial. It answers like a button, so the page treats it as one."""
+
+    def __init__(self, dial, command):
+        self.dial, self.command = dial, command
+        self.label = self.tip = ""
+        self.enabled = self.visible = True
+
+    def text(self):
+        return self.label
+
+    def setText(self, text):
+        self.label = text
+        self.dial.update()
+
+    def toolTip(self):
+        return self.tip
+
+    def setToolTip(self, tip):
+        self.tip = tip
+
+    def isEnabled(self):
+        return self.enabled and self.dial.isEnabled()
+
+    def setEnabled(self, enabled):
+        self.enabled = bool(enabled)
+        self.dial.update()
+
+    def isVisible(self):
+        return self.visible
+
+    def setVisible(self, visible):
+        self.visible = bool(visible)
+        self.dial.update()
+
+    def click(self):
+        if self.visible and self.isEnabled():
+            self.command()
+
+
+class JogDial(QWidget):
+    """A round jog pad for one axis.
+
+    The top half jogs toward the low end and the bottom half toward the high end, as the stage is mounted.
+    Each half is split into concentric bands: the smallest step nearest the centre, the largest on the rim.
+    The hub is Home.
+    """
+
+    jog_clicked = Signal(int, int)      # sign, step index
+    home_clicked = Signal()
+
+    STEPS = 4
+    LARGEST = 440       # the dial stops growing here, so it never dwarfs the readout above it
+    GAP = 3
+
+    def __init__(self):
+        super().__init__()
+        self.setMinimumSize(230, 230)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.setMouseTracking(True)
+        self.home = DialRegion(self, self.home_clicked.emit)
+        self.home.label = "Home"
+        self.jog = {(sign, index): DialRegion(self, lambda sign=sign, index=index: self.jog_clicked.emit(sign, index))
+                    for sign in (-1, 1) for index in range(self.STEPS)}
+        self.hovered = self.pressed = None
+
+    def regions(self):
+        """Every region as (region, outline, label centre, band width), in widget coordinates."""
+        radius = min(self.width(), self.height(), self.LARGEST) / 2 - 1
+        centre = QPointF(self.width() / 2, self.height() / 2)
+        hub = radius * 0.34
+        band = (radius - hub) / self.STEPS
+        found = []
+        for sign in (-1, 1):
+            half = QPainterPath()
+            top = centre.y() - radius - 1 if sign < 0 else centre.y() + self.GAP / 2
+            half.addRect(QRectF(centre.x() - radius - 1, top, 2 * radius + 2, radius + 1 - self.GAP / 2))
+            for index in range(self.STEPS):
+                inner, outer = hub + index * band + self.GAP, hub + (index + 1) * band
+                ring, hole = QPainterPath(), QPainterPath()
+                ring.addEllipse(centre, outer, outer)
+                hole.addEllipse(centre, inner, inner)
+                outline = ring.subtracted(hole).intersected(half)
+                middle = QPointF(centre.x(), centre.y() + sign * (inner + outer) / 2)
+                found.append((self.jog[sign, index], outline, middle, outer - inner))
+        outline = QPainterPath()
+        outline.addEllipse(centre, hub, hub)
+        found.append((self.home, outline, centre, hub))
+        return found
+
+    def region_at(self, position):
+        for region, outline, _, _ in self.regions():
+            if region.visible and outline.contains(QPointF(position)):
+                return region
+        return None
+
+    def paintEvent(self, event):
+        palette = theme.current
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        for region, outline, middle, width in self.regions():
+            if not region.visible:
+                continue
+            active = region.isEnabled()
+            hot = active and region is self.hovered
+            down = hot and region is self.pressed
+            if not active:
+                fill, edge, ink = palette["surface"], palette["border"], palette["muted"]
+            elif region is self.home:
+                fill = palette["fill_hover"] if hot else palette["fill"]
+                edge, ink = fill, palette["on_fill"]
+            else:
+                fill = palette["selection"] if down else palette["raised"]
+                edge = palette["accent"] if hot else palette["border"]
+                ink = palette["text"]
+            painter.setPen(QPen(QColor(edge), 1.5 if hot else 1))
+            painter.setBrush(QColor(fill))
+            painter.drawPath(outline)
+            if region is self.home:
+                self.draw_house(painter, middle, width * 0.42, QColor(ink))
+                continue
+            font = QFont(theme.FONT_FAMILY)
+            font.setBold(True)
+            font.setPixelSize(round(max(11, min(16, width * 0.55))))
+            painter.setFont(font)
+            painter.setPen(QColor(ink))
+            box = QRectF(0, 0, self.width(), width)
+            box.moveCenter(middle)
+            painter.drawText(box, Qt.AlignmentFlag.AlignCenter, region.label)
+
+    @staticmethod
+    def draw_house(painter, centre, size, colour):
+        """The Home symbol: a solid house with a doorway, `size` from its centre to the tip of the roof."""
+        house = QPainterPath()
+        house.moveTo(-size, -0.05 * size)
+        house.lineTo(0, -size)
+        house.lineTo(size, -0.05 * size)
+        house.lineTo(0.7 * size, -0.05 * size)
+        house.lineTo(0.7 * size, 0.85 * size)
+        house.lineTo(-0.7 * size, 0.85 * size)
+        house.lineTo(-0.7 * size, -0.05 * size)
+        house.closeSubpath()
+        door = QPainterPath()
+        door.addRect(QRectF(-0.2 * size, 0.3 * size, 0.4 * size, 0.6 * size))
+        pen = QPen(colour, size * 0.14)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(pen)
+        painter.setBrush(colour)
+        painter.drawPath(house.subtracted(door).translated(centre.x(), centre.y() - 0.05 * size))
+
+    def event(self, event):
+        if event.type() == QEvent.Type.ToolTip:
+            region = self.region_at(event.pos())
+            if region and region.tip:
+                QToolTip.showText(event.globalPos(), region.tip, self)
+            else:
+                QToolTip.hideText()
+            return True
+        return super().event(event)
+
+    def mouseMoveEvent(self, event):
+        region = self.region_at(event.position())
+        if region is not self.hovered:
+            self.hovered = region
+            self.update()
+
+    def leaveEvent(self, event):
+        self.hovered = None
+        self.update()
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.hovered = self.pressed = self.region_at(event.position())
+            self.update()
+
+    def mouseReleaseEvent(self, event):
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+        pressed, self.pressed = self.pressed, None
+        self.hovered = self.region_at(event.position())
+        self.update()
+        if pressed is not None and pressed is self.hovered:
+            pressed.click()
 
 
 class PositionChart(QWidget):

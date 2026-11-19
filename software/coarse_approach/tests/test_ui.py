@@ -569,28 +569,48 @@ class LayoutTests(WindowCase):
         self.assertGreater(camera[1] - camera[0], status[1] - status[0])    # the left column is the wider one
         self.assertIn("No camera", control.camera_label.text())
 
-    def test_jog_controls_are_stacked_top_above_bottom_and_mirror_each_other(self):
+    def test_jog_dial_has_top_half_above_home_and_bigger_steps_further_out(self):
         window = self.open(connect=False)
         app().processEvents()
         control = window.control
+        dial = control.dial
+        boxes = {region: outline.boundingRect() for region, outline, _, _ in dial.regions()}
+        home = boxes[control.home_button]
+        up = [boxes[self.jog_button(-1, index)] for index in range(4)]
+        down = [boxes[self.jog_button(1, index)] for index in range(4)]
+        self.assertTrue(all(box.bottom() <= home.center().y() for box in up))      # toward-top half above
+        self.assertTrue(all(box.top() >= home.center().y() for box in down))       # toward-bottom half below
+        for half in (up, down):                                                    # larger steps on wider bands
+            widths = [box.width() for box in half]
+            self.assertEqual(widths, sorted(widths))
+            self.assertGreater(widths[0], home.width())
+        for index in range(4):                                                     # the halves mirror each other
+            self.assertAlmostEqual(up[index].width(), down[index].width(), delta=1)
+            self.assertAlmostEqual(home.center().y() - up[index].top(), down[index].bottom() - home.center().y(),
+                                   delta=1)
+        # The end buttons sit beside the dial: to the top end above, to the bottom end below.
         card = control.motion_card
-        up = [self.spans(self.jog_button(-1, index), card) for index in range(4)]
-        down = [self.spans(self.jog_button(1, index), card) for index in range(4)]
-        home = self.spans(control.home_button, card)
         low, high = self.spans(control.end_buttons[End.LOW], card), self.spans(control.end_buttons[End.HIGH], card)
-        self.assertTrue(all(span[3] <= home[2] for span in up))         # toward-top row above Home
-        self.assertTrue(all(span[2] >= home[3] for span in down))       # toward-bottom row below Home
-        # The two rows mirror each other: the smallest steps sit nearest the same edge they would on a dial,
-        # largest-to-smallest going up, smallest-to-largest going down.
-        self.assertEqual([span[0] for span in up], sorted((span[0] for span in up), reverse=True))
-        self.assertEqual([span[0] for span in down], sorted(span[0] for span in down))
-        for index in range(4):
-            self.assertAlmostEqual(up[index][1] - up[index][0], down[index][1] - down[index][0], delta=2)
-        # Home is centred between the two end buttons, which are the same width.
-        self.assertAlmostEqual(low[1] - low[0], high[1] - high[0], delta=3)
-        self.assertAlmostEqual(home[0] - low[1], high[0] - home[1], delta=3)
-        self.assertLess(low[1], home[0])
-        self.assertLess(home[1], high[0])
+        self.assertGreaterEqual(low[0], self.spans(dial, card)[1])
+        self.assertEqual(low[1] - low[0], high[1] - high[0])
+        self.assertLess(low[3], high[2])
+
+    def test_clicking_a_dial_band_jogs_and_clicking_outside_the_wheel_does_not(self):
+        window = self.open()
+        dial = window.control.dial
+        start = window.last_reading.native
+        _, _, middle, _ = next(entry for entry in dial.regions() if entry[0] is self.jog_button(1, 2))
+        QTest.mouseClick(dial, Qt.MouseButton.LeftButton, pos=middle.toPoint())
+        self.assertTrue(wait_for(lambda: window.last_reading.native > start + 9_000))
+        self.idle()
+        self.assertIsNone(dial.region_at(dial.rect().topLeft()))
+
+    def test_jog_card_fills_the_column_so_no_space_is_left_under_the_target(self):
+        window = self.open(connect=False)
+        window.resize(1500, 1000)
+        app().processEvents()
+        control = window.control
+        self.assertGreaterEqual(self.spans(control.target_card, control)[3], control.height() - 2)
 
     def test_travel_bar_is_vertical_beside_the_jog_controls(self):
         window = self.open(connect=False)
@@ -598,7 +618,7 @@ class LayoutTests(WindowCase):
         bar = window.control.travel_bar
         self.assertGreater(bar.height(), 3 * bar.width())
         bar_span = self.spans(bar, window.control.motion_card)
-        self.assertLess(bar_span[1], self.spans(window.control.home_button, window.control.motion_card)[0])
+        self.assertLess(bar_span[1], self.spans(window.control.dial, window.control.motion_card)[0])
 
     def test_reading_shows_millimetres_large_and_counts_beside_it(self):
         window = self.open()
@@ -608,12 +628,10 @@ class LayoutTests(WindowCase):
         self.assertEqual(control.mm_unit.text(), "nominal mm")
         self.assertGreater(control.mm_label.font().pointSizeF(), control.position_label.font().pointSizeF())
 
-    def test_jog_buttons_show_a_step_size_mark_and_the_distance(self):
-        window = self.open(connect=False)
-        marks = [self.jog_button(1, index).text().split("\n")[0] for index in range(4)]
-        self.assertEqual(len(set(marks)), 4)
-        self.assertEqual(sorted(marks, key=len), marks)
-        self.assertIn("+0.025", self.jog_button(1, 0).text())
+    def test_jog_bands_show_the_signed_distance(self):
+        self.open(connect=False)
+        self.assertEqual(self.jog_button(1, 0).text(), "+0.025")
+        self.assertEqual(self.jog_button(-1, 0).text(), "-0.025")
 
     def test_readout_digits_use_the_instrument_font(self):
         from coarse_approach.ui import theme
