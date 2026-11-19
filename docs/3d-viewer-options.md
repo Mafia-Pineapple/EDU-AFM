@@ -1,8 +1,12 @@
-# 3D scan viewer: options (undecided)
+# 3D scan viewer: options
 
-The Control page has a panel on the left that is a placeholder today. The idea is to show a 3D view of the
-sample scan there, and possibly let students watch a scan live on their phones by scanning a QR code.
-Nothing here is built. This note records the options so the decision can be made later.
+**Decided 19 November 2026:** the desktop panel uses the native Qt surface plot, fed by a simulated sample
+until a scanner exists. It is built. The student live view is still undecided. See
+[build decisions](decisions.md).
+
+The Control page has a panel on the left for a 3D view of the sample scan. A further idea is to let
+students watch a scan live on their phones by scanning a QR code. This note records the options that were
+compared.
 
 ## What the view has to do
 
@@ -36,13 +40,11 @@ use the browser on the machine.
 
 ## Where this was left
 
-- Leaning towards the native Qt plot for the desktop panel first, because it costs the least.
-- If the student page goes ahead, build the viewer once in three.js and reuse it on the desktop (app mode
-  or WebView2) so there is only one viewer.
-- Either way the scan data feed is the same, so starting native does not block the web view later.
+- The native Qt plot was chosen for the desktop panel and is built.
+- If the student page goes ahead, it needs a three.js viewer as well. The scan data feed would be the same
+  for both.
 
 ## Open questions
 
 - Is the student live view wanted for the first version?
-- Does the 3D view have to sit inside the app window, or is a separate window acceptable?
 - What network will the instrument be on when it is used for teaching?

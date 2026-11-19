@@ -277,6 +277,7 @@ class MainWindow(QMainWindow):
         self.state["theme"] = name
         theme.apply(QApplication.instance(), name)
         self.control.chart.restyle()
+        self.control.surface_view.restyle()
         self.save_state()
 
     # Modules ----------------------------------------------------------------------

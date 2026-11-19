@@ -15,7 +15,7 @@ PALETTES = {
         chrome=CHROME, bg="#232327", surface="#2d2d32", raised="#3a3a40", border="#45454c", text="#ececee",
         muted="#a4a4ac", accent="#ff6fb1", fill="#f2569b", fill_hover="#ff72b0", on_fill="#2b0716",
         good="#14b85a", on_good="#04240f",
-        display="#2d2d32", digits="#ffffff", display_text="#c9c9cf", camera="#17171a",
+        display="#2d2d32", digits="#ffffff", display_text="#c9c9cf", viewport="#17171a",
         stop="#c93a40", stop_hover="#dc5257", stop_off="#3a2a2c", stop_off_text="#8a7072",
         warn_bg="#f2c14e", warn_text="#3d2c05", fault="#ff8f8f", notice="#f0c27a", field="#1f1f22",
         badge="#3a3a40", badge_text="#d6d6da", selection="#3a3a40", chevron="chevron-light.svg",
@@ -24,7 +24,7 @@ PALETTES = {
         chrome=CHROME, bg="#f1f1f3", surface="#ffffff", raised="#e8e8ec", border="#d3d3d9", text="#1f1f23",
         muted="#5c5c66", accent="#c2186b", fill="#c2186b", fill_hover="#a81259", on_fill="#ffffff",
         good="#0b8a3e", on_good="#ffffff",
-        display="#ffffff", digits="#1f1f23", display_text="#4a4a52", camera="#dedee3",
+        display="#ffffff", digits="#1f1f23", display_text="#4a4a52", viewport="#dedee3",
         stop="#b3282e", stop_hover="#8f1d22", stop_off="#ead9d9", stop_off_text="#a58a8a",
         warn_bg="#f2c14e", warn_text="#3d2c05", fault="#a3201f", notice="#8a4b12", field="#ffffff",
         badge="#e8e8ec", badge_text="#33333a", selection="#f4dfe9", chevron="chevron-dark.svg",
@@ -75,8 +75,8 @@ QFrame#readout QLabel[role="chip"] { color: %(muted)s; font-weight: 700; }
 QFrame#readout QLabel[role="chip"][state="good"] { color: %(on_good)s; }
 QFrame#readout QLabel[role="chip"][state="warn"] { color: %(warn_text)s; }
 QFrame#readout QLabel[role="chip"][state="bad"] { color: white; }
-QFrame#camera { background: %(camera)s; border: none; border-bottom-left-radius: 7px; border-bottom-right-radius: 7px; }
-QFrame#camera QLabel { color: %(muted)s; font-weight: 600; }
+QFrame#viewport { background: %(viewport)s; border: none; border-bottom-left-radius: 7px; border-bottom-right-radius: 7px; }
+QFrame#viewport QLabel { color: %(muted)s; font-weight: 600; }
 QLabel#digits { font-family: "%(mono)s"; font-size: 12pt; font-weight: 700; color: %(display_text)s; }
 QLabel#mm { font-family: "%(mono)s"; font-size: 26pt; font-weight: 700; color: %(digits)s; }
 QLabel#mmunit { font-size: 10.5pt; font-weight: 600; color: %(muted)s; }

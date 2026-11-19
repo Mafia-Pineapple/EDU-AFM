@@ -4,7 +4,7 @@
 
 The bench app as a whole: the window, shared interface, the module pages, and features that cut across subsystems, such as the 3D scan viewer.
 
-The app code currently lives in [software/coarse_approach](software/coarse_approach/README.md), which already has placeholder pages for the other modules. Open questions that are not tied to one subsystem are written up in [docs](docs/); start with the [3D viewer options](docs/3d-viewer-options.md), which is undecided.
+The app code currently lives in [software/coarse_approach](software/coarse_approach/README.md), which already has placeholder pages for the other modules. Open questions that are not tied to one subsystem are written up in [docs](docs/); start with the [build decisions](docs/decisions.md) and the [3D viewer options](docs/3d-viewer-options.md).
 
 | Branch | What it is for |
 | --- | --- |

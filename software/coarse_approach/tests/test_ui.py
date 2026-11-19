@@ -9,6 +9,8 @@ import time
 import unittest
 from unittest.mock import patch
 
+import numpy as np
+
 from PySide6.QtCore import QCoreApplication, QEvent, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
@@ -554,20 +556,60 @@ class LayoutTests(WindowCase):
         origin = widget.mapTo(parent, widget.rect().topLeft())
         return origin.x(), origin.x() + widget.width(), origin.y(), origin.y() + widget.height()
 
-    def test_control_page_has_two_columns_with_the_camera_on_the_left(self):
+    def test_control_page_has_two_columns_with_the_3d_view_on_the_left(self):
         window = self.open(connect=False)
         app().processEvents()
         control = window.control
-        camera = self.spans(control.camera_card, control)
+        view = self.spans(control.view_card, control)
         chart = self.spans(control.chart_card, control)
         status = self.spans(control.status_card, control)
         jog = self.spans(control.motion_card, control)
-        self.assertLess(camera[1], status[0])           # camera left of status
+        self.assertLess(view[1], status[0])             # 3D view left of status
         self.assertLess(chart[1], jog[0])
-        self.assertLess(camera[3], chart[2] + 1)        # history under the camera
+        self.assertLess(view[3], chart[2] + 1)          # history under the 3D view
         self.assertLess(status[3], jog[2] + 1)          # jog under status
-        self.assertGreater(camera[1] - camera[0], status[1] - status[0])    # the left column is the wider one
-        self.assertIn("No camera", control.camera_label.text())
+        self.assertGreater(view[1] - view[0], status[1] - status[0])    # the left column is the wider one
+        self.assertIn("No scan", control.view_label.text())
+
+    def test_3d_view_is_empty_until_a_simulated_scan_is_run_and_says_it_is_simulated(self):
+        window = self.open(connect=False)
+        control = window.control
+        self.assertIsNot(control.view_stack.currentWidget(), control.surface_view)
+        self.assertIn("Simulated", control.view_caption.text())
+        control.scan_timer.setInterval(0)
+        control.scan_button.click()
+        self.assertEqual(control.scan_button.text(), "Stop scan")
+        self.assertTrue(wait_for(lambda: control.scan.done))
+        self.assertIs(control.view_stack.currentWidget(), control.surface_view)
+        self.assertEqual(control.surface_view.heights.shape, (128, 128))
+        self.assertFalse(np.isnan(control.surface_view.heights).any())
+        self.assertEqual(control.scan_button.text(), "Run scan")
+        self.assertIn("complete", control.view_caption.text())
+        self.assertIn("Simulated", control.view_caption.text())
+
+    def test_simulated_scan_can_be_stopped_part_way_and_run_again(self):
+        window = self.open(connect=False)
+        control = window.control
+        control.scan_button.click()
+        self.assertTrue(wait_for(lambda: control.scan.next_line >= 3))
+        control.scan_button.click()
+        self.assertFalse(control.scan_timer.isActive())
+        stopped_at = control.scan.next_line
+        self.assertLess(stopped_at, control.scan.lines)
+        self.assertTrue(np.isnan(control.surface_view.heights[-1]).all())      # the far lines were never scanned
+        self.assertIn("stopped", control.view_caption.text())
+        control.scan_timer.setInterval(0)
+        control.scan_button.click()
+        self.assertTrue(wait_for(lambda: control.scan.done))
+
+    def test_running_a_simulated_scan_does_not_command_the_stage(self):
+        window = self.open()
+        before = window.last_reading.native
+        window.control.scan_timer.setInterval(0)
+        window.control.scan_button.click()
+        self.assertTrue(wait_for(lambda: window.control.scan.done))
+        self.idle()
+        self.assertEqual(window.last_reading.native, before)
 
     def test_jog_dial_has_top_half_above_home_and_bigger_steps_further_out(self):
         window = self.open(connect=False)
