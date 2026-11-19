@@ -1,10 +1,10 @@
 # EDU-AFM
 
-## This branch: `John`
+## This branch: `app`
 
-Coarse approach: the vertical stage that brings the cantilever within the fine scanner's range, with its bench app code and tests under `software/coarse_approach`.
+The bench app as a whole: the window, shared interface, the module pages, and features that cut across subsystems, such as the 3D scan viewer.
 
-The app's Control page, trials, logging and the TDC001 / MTS50 and simulated drivers are developed here. See [software/coarse_approach](software/coarse_approach/README.md) to run it.
+The app code currently lives in [software/coarse_approach](software/coarse_approach/README.md), which already has placeholder pages for the other modules. Open questions that are not tied to one subsystem are written up in [docs](docs/); start with the [3D viewer options](docs/3d-viewer-options.md), which is undecided.
 
 | Branch | What it is for |
 | --- | --- |
