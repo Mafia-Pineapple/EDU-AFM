@@ -7,3 +7,8 @@ Backup (*) of *.[sS][lL][dD]*
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# Planning notes and downloaded third-party CAD: kept locally, not in the repository
+docs/superpowers/
+*-Community-CAD/
+__pycache__/
