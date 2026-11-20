@@ -7,6 +7,8 @@ It is general purpose: the window and the trial runner talk to a mechanism drive
 - **TDC001 / MTS50**, the commercial Thorlabs reference stage.
 - **Simulated stage**, which needs no hardware. Use it to learn the app or to demonstrate it.
 
+For pictures of every page with the controls explained, see the [app tour](../../docs/app-tour.md). `python tools/make_screenshots.py` regenerates it from the running app.
+
 ## Status
 
 Every hardware path has been tested against simulated controller replies only. **The app has not been run against the real TDC001.** Work through the [bench checklist](#bench-checklist-not-yet-done) before relying on it.
