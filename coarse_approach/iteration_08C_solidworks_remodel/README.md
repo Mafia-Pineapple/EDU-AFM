@@ -52,6 +52,44 @@ not been sliced; check overhangs in the slicer before printing.
 | M5 T-nuts | 10 |
 | M3 T-nuts | 4 |
 
+## Analysis
+
+A first-pass linear finite-element analysis of each printed part on its own (20 November 2026). Each part is
+held at its mounting holes and loaded where the next part bolts on, with everything it bolts to treated as
+rigid. Printed PA6 is treated as solid and isotropic (E = 2.4 GPa). Use the numbers to compare parts with each
+other, not as predicted movement.
+
+![Flexibility of each printed part](analysis/summary.png)
+
+| Part | Load point | Stiffest direction | Softest direction |
+|---|---|---|---|
+| Foot | Column axis, 120 mm above the base | 0.21 µm/N vertical | 6.6 µm/N sideways across the column's 20 mm side |
+| Nema Mount | Motor and gearbox centre of mass, taken as 55 mm below the shelf | 3.6 µm/N vertical | 45 µm/N towards the column |
+| Carriage Plate | Lead-screw axis at the nut | 24 µm/N along the arm | 39 µm/N towards the rail; 33 µm/N along the screw |
+| Holder Bracket | Centre of the M2 pattern, 5 mm below the bracket | 0.57 µm/N | 0.86 µm/N vertical |
+| Top cap | Indicator stem axis | 0.10 µm/N along the arm | 0.86 µm/N along the stem |
+
+- The carriage plate's nut arm is the softest part in the drive path: about 33 µm of give between the screw
+  and the carriage per newton of drive force, the same as the iteration 8 plate.
+- The motor hangs from the Nema Mount. Its weight (0.65 kg assumed) sags the shelf about 23 µm with a peak
+  stress of about 1.5 MPa. On the mount alone the motor would swing sideways at roughly 30 Hz; the coupler
+  and lead screw, which also restrain it, are not modelled.
+- The Foot, Holder Bracket and Top cap are stiff enough not to be the limit.
+- Stresses are below about 1 MPa per newton away from the supports, so stiffness matters here, not strength.
+- The Foot was solved at two mesh sizes and gave 6.56 and 6.55 µm/N.
+
+Each picture shows the deformed shape, exaggerated by the factor printed on it, coloured by real movement.
+
+| | |
+|---|---|
+| ![Foot](analysis/foot_x.png) | ![Carriage Plate](analysis/carriage_plate_y.png) |
+| ![Nema Mount under the motor's weight](analysis/nema_mount_y.png) | ![Nema Mount, sideways load](analysis/nema_mount_z.png) |
+| ![Holder Bracket](analysis/holder_bracket_z.png) | ![Top cap](analysis/topcap_z.png) |
+
+Limits of this analysis: a printed part is softer than solid PA6, especially across layers; bolted joints are
+treated as bonded; the rail carriage, lead screw, nut, coupler and column are not modelled, so this is not the
+stiffness of the assembly; the Foot is assumed bolted down with all nine M6 screws.
+
 ## Bought parts
 
 2040 aluminium extrusion (175 mm, end bores tapped M5), MGN12 rail and MGN12H carriage, NEMA 17 stepper with
@@ -62,8 +100,9 @@ indicator with an 8 mm stem.
 ## Notes and limits
 
 - The four remodelled parts are dimensioned directly; they do not use global variables or equations.
-- This iteration has not been through the stiffness analysis or the script collision checks used for
-  iterations 1 to 8, so the figures in the iteration 8 folder do not carry over to it.
+- The analysis above covers each printed part on its own. The assembly has not been through the frame
+  stiffness analysis or the script collision checks used for iterations 1 to 8, so the figures in the
+  iteration 8 folder do not carry over to it.
 - Screw-head clearance and driver access have not been reviewed part by part.
 - The bought-part models used in the assembly are community models with unverified dimensions. The gearbox
   pattern (four M3 on a 28 mm circle), the rail and carriage, the coupler and the lead screw nut all need
