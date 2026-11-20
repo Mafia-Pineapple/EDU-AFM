@@ -1,10 +1,10 @@
-# Cantilever holder bracket (all iterations)
+# Cantilever holder bracket, first version
 
-![Cantilever holder bracket (all iterations)](preview.png)
+![Cantilever holder bracket, first version](preview.png)
 
 *Model render. Grey and pink are printed parts; the rest are bought parts or stand-ins.*
 
-A printed L that carries the cantilever holder face down. The upright flange bolts to the bottom of the carriage plate with four M3 screws and nuts; the level platform reaches forward with four M2 clearance holes on a 25 mm square and an 18 mm centre window. The holder's adapter plate mounts on the platform's underside. The same bracket fits every iteration.
+**Superseded by the holder bracket in [iteration 8C](../../iteration_08C_solidworks_remodel/README.md).** A printed L that carries the cantilever holder face down. The upright flange bolts to the bottom of the carriage plate with four M3 screws and nuts; the level platform reaches forward with four M2 clearance holes on a 25 mm square and an 18 mm centre window. The holder's adapter plate mounts on the platform's underside. The same bracket fits every iteration.
 
 ## Parts to print
 

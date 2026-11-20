@@ -19,5 +19,5 @@ The app that drives the coarse stage, shown here connected to its simulated stag
 
 | Where | What it holds |
 | --- | --- |
-| [`coarse_approach/`](coarse_approach/README.md) | The vertical coarse-approach stage, which brings the cantilever within the fine scanner's range. Every design iteration so far, each with pictures from every view, its printed parts as STEP files in 3D print orientation, and notes on how to print it, what the analysis showed and its limits. Draft 2 is [iteration 8C](coarse_approach/iteration_08C_solidworks_remodel/README.md). |
+| [`coarse_approach/`](coarse_approach/README.md) | The vertical coarse-approach stage, which brings the cantilever within the fine scanner's range. The build candidate first, with pictures from every view, its printed parts as STEP files in 3D print orientation, and a first-pass stiffness analysis. The earlier iterations are kept in a subfolder with their own pictures, STEP files and notes. Draft 2 is [iteration 8C](coarse_approach/iteration_08C_solidworks_remodel/README.md). |
 | [`app` branch](../../tree/app) | The bench app: the window, the module pages and the coarse-approach driver, with its tests. |
