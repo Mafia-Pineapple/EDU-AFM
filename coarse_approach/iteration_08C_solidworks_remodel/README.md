@@ -72,6 +72,24 @@ indicator with an 8 mm stem.
 - Native SolidWorks files, the bought-part models and renders are kept in the project's working folder, not
   in this repository.
 
+<!-- pictures:start -->
+## More pictures
+
+SolidWorks views of the assembly and its printed parts. Nothing shown has been printed or built.
+
+|   |   |
+|---|---|
+| ![Assembly back](pictures/assembly_back.jpg)<br>*Assembly back* | ![Assembly dimetric](pictures/assembly_dimetric.jpg)<br>*Assembly dimetric* |
+| ![Assembly front](pictures/assembly_front.jpg)<br>*Assembly front* | ![Assembly isometric](pictures/assembly_isometric.jpg)<br>*Assembly isometric* |
+| ![Assembly left](pictures/assembly_left.jpg)<br>*Assembly left* | ![Assembly right](pictures/assembly_right.jpg)<br>*Assembly right* |
+| ![Assembly top](pictures/assembly_top.jpg)<br>*Assembly top* | ![Assembly trimetric](pictures/assembly_trimetric.jpg)<br>*Assembly trimetric* |
+| ![Carriage plate dimetric](pictures/carriage_plate_dimetric.jpg)<br>*Carriage plate dimetric* | ![Carriage plate isometric](pictures/carriage_plate_isometric.jpg)<br>*Carriage plate isometric* |
+| ![Foot dimetric](pictures/foot_dimetric.jpg)<br>*Foot dimetric* | ![Foot isometric](pictures/foot_isometric.jpg)<br>*Foot isometric* |
+| ![Holder bracket dimetric](pictures/holder_bracket_dimetric.jpg)<br>*Holder bracket dimetric* | ![Holder bracket isometric](pictures/holder_bracket_isometric.jpg)<br>*Holder bracket isometric* |
+| ![Nema mount dimetric](pictures/nema_mount_dimetric.jpg)<br>*Nema mount dimetric* | ![Nema mount isometric](pictures/nema_mount_isometric.jpg)<br>*Nema mount isometric* |
+| ![Topcap dimetric](pictures/topcap_dimetric.jpg)<br>*Topcap dimetric* | ![Topcap isometric](pictures/topcap_isometric.jpg)<br>*Topcap isometric* |
+<!-- pictures:end -->
+
 ## Status
 
 Modelled only. Nothing in this folder has been printed, assembled or measured, and several bought-part sizes

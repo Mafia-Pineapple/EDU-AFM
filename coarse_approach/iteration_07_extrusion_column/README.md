@@ -36,6 +36,18 @@ From a linear finite-element model that treats printed PA6 as solid and isotropi
 - The joint between the column and the flat base limits the stiffness. Iteration 8 adds a collar there.
 - Extrusion slot and bore sizes are typical 20-series values; check them against the extrusion you buy.
 
+<!-- pictures:start -->
+## More pictures
+
+Model renders from every saved view. Nothing shown has been printed or built.
+
+|   |   |
+|---|---|
+| ![Front left](pictures/front_left.jpg)<br>*Front left* | ![Front right](pictures/front_right.jpg)<br>*Front right* |
+| ![Rear left](pictures/rear_left.jpg)<br>*Rear left* | ![Rear right](pictures/rear_right.jpg)<br>*Rear right* |
+| ![Top](pictures/top.jpg)<br>*Top* |   |
+<!-- pictures:end -->
+
 ## Status
 
 Modelled only. Nothing in this folder has been printed, assembled or measured, and several bought-part sizes are assumed. Check the fits against the real parts before printing.

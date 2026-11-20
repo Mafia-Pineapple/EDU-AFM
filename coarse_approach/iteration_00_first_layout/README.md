@@ -26,6 +26,16 @@ MGN12H rail (100 mm) and carriage, NEMA 17 with 100:1 planetary gearbox, T8 lead
 - Superseded by iteration 1, which has the same layout redrawn as a constant cross-section.
 - The edge gussets make it awkward to print without supports.
 
+<!-- pictures:start -->
+## More pictures
+
+Model renders from every saved view. Nothing shown has been printed or built.
+
+|   |   |
+|---|---|
+| ![Preview](pictures/preview.jpg)<br>*Preview* |   |
+<!-- pictures:end -->
+
 ## Status
 
 Modelled only. Nothing in this folder has been printed, assembled or measured, and several bought-part sizes are assumed. Check the fits against the real parts before printing.

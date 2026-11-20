@@ -42,6 +42,19 @@ Arithmetic from the model. No structural analysis has been run on this iteration
 - Assembly order: foot, motor onto the deck, deck onto the column and foot, then bearing, screw, sector, drum and cord.
 - The input drum has no helical groove yet, and how the cord ends are tied off at the posts is not detailed.
 
+<!-- pictures:start -->
+## More pictures
+
+Model renders from every saved view. Nothing shown has been printed or built.
+
+|   |   |
+|---|---|
+| ![Front left](pictures/front_left.jpg)<br>*Front left* | ![Front right](pictures/front_right.jpg)<br>*Front right* |
+| ![Rear right](pictures/rear_right.jpg)<br>*Rear right* | ![Sector close-up](pictures/sector_close.jpg)<br>*Sector close-up* |
+| ![Top](pictures/top.jpg)<br>*Top* | ![Top swing end](pictures/top_swing_end.jpg)<br>*Top swing end* |
+| ![Top swing start](pictures/top_swing_start.jpg)<br>*Top swing start* |   |
+<!-- pictures:end -->
+
 ## Status
 
 Modelled only. Nothing in this folder has been printed, assembled or measured, and several bought-part sizes are assumed. Check the fits against the real parts before printing.

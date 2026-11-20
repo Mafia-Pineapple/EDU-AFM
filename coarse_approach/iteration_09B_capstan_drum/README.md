@@ -42,6 +42,18 @@ Arithmetic from the model. No structural analysis has been run on this iteration
 - About ten times coarser per step than the geared stepper, and it needs a manual height adjustment. It removes tooth backlash.
 - Drawn as a comparison case; whether it is worth building depends on a reversal-loss measurement.
 
+<!-- pictures:start -->
+## More pictures
+
+Model renders from every saved view. Nothing shown has been printed or built.
+
+|   |   |
+|---|---|
+| ![Capstan close-up](pictures/capstan_close.jpg)<br>*Capstan close-up* | ![Front left](pictures/front_left.jpg)<br>*Front left* |
+| ![Front right](pictures/front_right.jpg)<br>*Front right* | ![Rear left](pictures/rear_left.jpg)<br>*Rear left* |
+| ![Rear right](pictures/rear_right.jpg)<br>*Rear right* | ![Top](pictures/top.jpg)<br>*Top* |
+<!-- pictures:end -->
+
 ## Status
 
 Modelled only. Nothing in this folder has been printed, assembled or measured, and several bought-part sizes are assumed. Check the fits against the real parts before printing.

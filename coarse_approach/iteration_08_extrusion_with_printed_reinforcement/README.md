@@ -57,6 +57,20 @@ The carriage plate on its own: the nut seat moves 26.20 µm per newton of screw 
 - Fit the foot to the column first, then the cradle, then the motor.
 - The analysis leaves the motor's lower end free, so the pinch-screw restraint is not credited.
 
+<!-- pictures:start -->
+## More pictures
+
+Model renders from every saved view. Nothing shown has been printed or built.
+
+|   |   |
+|---|---|
+| ![NEMA 17 geared front left](pictures/nema17_geared_front_left.jpg)<br>*NEMA 17 geared front left* | ![NEMA 17 geared front right](pictures/nema17_geared_front_right.jpg)<br>*NEMA 17 geared front right* |
+| ![NEMA 17 geared rear left](pictures/nema17_geared_rear_left.jpg)<br>*NEMA 17 geared rear left* | ![NEMA 17 geared rear right](pictures/nema17_geared_rear_right.jpg)<br>*NEMA 17 geared rear right* |
+| ![Structure only, rear left](pictures/structure_rear_left.jpg)<br>*Structure only, rear left* | ![STS3215 servo front left](pictures/sts3215_front_left.jpg)<br>*STS3215 servo front left* |
+| ![STS3215 servo front right](pictures/sts3215_front_right.jpg)<br>*STS3215 servo front right* | ![STS3215 servo rear left](pictures/sts3215_rear_left.jpg)<br>*STS3215 servo rear left* |
+| ![STS3215 servo rear right](pictures/sts3215_rear_right.jpg)<br>*STS3215 servo rear right* |   |
+<!-- pictures:end -->
+
 ## Status
 
 Modelled only. Nothing in this folder has been printed, assembled or measured, and several bought-part sizes are assumed. Check the fits against the real parts before printing.

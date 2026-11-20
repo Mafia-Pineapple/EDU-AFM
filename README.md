@@ -9,9 +9,15 @@ An educational atomic force microscope.
 
 Both are models. Nothing shown here has been printed, assembled or measured yet.
 
+## The bench app
+
+![The bench app's control page, showing a simulated scan](images/app-control.png)
+
+The app that drives the coarse stage, shown here connected to its simulated stage. Every page is pictured and explained in the [app tour](../../blob/app/docs/app-tour.md) on the `app` branch.
+
 ## What is in this repository
 
 | Where | What it holds |
 | --- | --- |
-| [`coarse_approach/`](coarse_approach/README.md) | The vertical coarse-approach stage, which brings the cantilever within the fine scanner's range. Every design iteration so far, each with a picture, its printed parts as STEP files in 3D print orientation, and notes on how to print it, what the analysis showed and its limits. Draft 2 is [iteration 8C](coarse_approach/iteration_08C_solidworks_remodel/README.md). |
+| [`coarse_approach/`](coarse_approach/README.md) | The vertical coarse-approach stage, which brings the cantilever within the fine scanner's range. Every design iteration so far, each with pictures from every view, its printed parts as STEP files in 3D print orientation, and notes on how to print it, what the analysis showed and its limits. Draft 2 is [iteration 8C](coarse_approach/iteration_08C_solidworks_remodel/README.md). |
 | [`app` branch](../../tree/app) | The bench app: the window, the module pages and the coarse-approach driver, with its tests. |

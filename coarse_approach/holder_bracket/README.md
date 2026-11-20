@@ -35,6 +35,16 @@ Four M3 socket cap screws and nuts, four M2 socket cap screws.
 - The M2 screws go straight down through the platform from above.
 - The cantilever holder itself is not modelled.
 
+<!-- pictures:start -->
+## More pictures
+
+Model renders from every saved view. Nothing shown has been printed or built.
+
+|   |   |
+|---|---|
+| ![Above](pictures/above.jpg)<br>*Above* | ![Below](pictures/below.jpg)<br>*Below* |
+<!-- pictures:end -->
+
 ## Status
 
 Modelled only. Nothing in this folder has been printed, assembled or measured, and several bought-part sizes are assumed. Check the fits against the real parts before printing.

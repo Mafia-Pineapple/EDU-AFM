@@ -37,6 +37,19 @@ The carriage plate on its own: the nut seat moves 33.95 µm per newton of screw 
 - The plate's side arm is soft (see the figure above). Stiffen it before relying on this layout.
 - The lowest vibration mode is the motor swinging from its shelf, because its lower end is free.
 
+<!-- pictures:start -->
+## More pictures
+
+Model renders from every saved view. Nothing shown has been printed or built.
+
+|   |   |
+|---|---|
+| ![Front left](pictures/front_left.jpg)<br>*Front left* | ![Front right](pictures/front_right.jpg)<br>*Front right* |
+| ![Printed parts laid out on the print bed](pictures/on_print_bed.jpg)<br>*Printed parts laid out on the print bed* | ![Rear left](pictures/rear_left.jpg)<br>*Rear left* |
+| ![Rear right](pictures/rear_right.jpg)<br>*Rear right* | ![Side](pictures/side.jpg)<br>*Side* |
+| ![Top](pictures/top.jpg)<br>*Top* |   |
+<!-- pictures:end -->
+
 ## Status
 
 Modelled only. Nothing in this folder has been printed, assembled or measured, and several bought-part sizes are assumed. Check the fits against the real parts before printing.

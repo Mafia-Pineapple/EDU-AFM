@@ -38,6 +38,18 @@ The carriage plate on its own: the nut seat moves 0.75 µm per newton of screw f
 - Every hole is horizontal in that orientation.
 - The motor sits high on a 10 mm nylon upright, which is why the first mode is low. Iteration 2 moves it to the base.
 
+<!-- pictures:start -->
+## More pictures
+
+Model renders from every saved view. Nothing shown has been printed or built.
+
+|   |   |
+|---|---|
+| ![Front left](pictures/front_left.jpg)<br>*Front left* | ![Front right](pictures/front_right.jpg)<br>*Front right* |
+| ![Printed parts laid out on the print bed](pictures/on_print_bed.jpg)<br>*Printed parts laid out on the print bed* | ![Rear left](pictures/rear_left.jpg)<br>*Rear left* |
+| ![Side](pictures/side.jpg)<br>*Side* |   |
+<!-- pictures:end -->
+
 ## Status
 
 Modelled only. Nothing in this folder has been printed, assembled or measured, and several bought-part sizes are assumed. Check the fits against the real parts before printing.

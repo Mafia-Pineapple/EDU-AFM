@@ -35,6 +35,21 @@ From a linear finite-element model that treats printed PA6 as solid and isotropi
 
 - The bracing helps a great deal, but on equal plastic the motor-on-base layout (iteration 4) is still stiffer.
 
+<!-- pictures:start -->
+## More pictures
+
+Model renders from every saved view. Nothing shown has been printed or built.
+
+|   |   |
+|---|---|
+| ![Front right](pictures/front_right.jpg)<br>*Front right* | ![Rear left](pictures/rear_left.jpg)<br>*Rear left* |
+| ![Side](pictures/side.jpg)<br>*Side* |   |
+
+![Topology optimisation of the profile for the motor-on-top layout](pictures/topopt_A.png)
+
+*Topology optimisation of the profile for the motor-on-top layout. The analysis is a comparison between designs, not a prediction.*
+<!-- pictures:end -->
+
 ## Status
 
 Modelled only. Nothing in this folder has been printed, assembled or measured, and several bought-part sizes are assumed. Check the fits against the real parts before printing.

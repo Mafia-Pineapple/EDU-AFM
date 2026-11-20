@@ -41,6 +41,19 @@ Nominal figures for a 200-step motor. Backlash is not included.
 - The rack stage's travel per knob turn (about 20 mm) is taken from a comparable stage, not the listed one.
 - NEMA 11 dimensions are typical 28 mm frame values and were not checked against a motor.
 
+<!-- pictures:start -->
+## More pictures
+
+Model renders from every saved view. Nothing shown has been printed or built.
+
+|   |   |
+|---|---|
+| ![Rack-and-pinion stage, NEMA 11 geared front](pictures/rack_nema11_geared_front.jpg)<br>*Rack-and-pinion stage, NEMA 11 geared front* | ![Rack-and-pinion stage, NEMA 11 geared rear](pictures/rack_nema11_geared_rear.jpg)<br>*Rack-and-pinion stage, NEMA 11 geared rear* |
+| ![Rack-and-pinion stage, NEMA 17 geared front](pictures/rack_nema17_geared_front.jpg)<br>*Rack-and-pinion stage, NEMA 17 geared front* | ![Rack-and-pinion stage, NEMA 17 geared rear](pictures/rack_nema17_geared_rear.jpg)<br>*Rack-and-pinion stage, NEMA 17 geared rear* |
+| ![Screw-driven stage, NEMA 11 front](pictures/screw_nema11_front.jpg)<br>*Screw-driven stage, NEMA 11 front* | ![Screw-driven stage, NEMA 11 rear](pictures/screw_nema11_rear.jpg)<br>*Screw-driven stage, NEMA 11 rear* |
+| ![Screw-driven stage, NEMA 17 front](pictures/screw_nema17_front.jpg)<br>*Screw-driven stage, NEMA 17 front* | ![Screw-driven stage, NEMA 17 rear](pictures/screw_nema17_rear.jpg)<br>*Screw-driven stage, NEMA 17 rear* |
+<!-- pictures:end -->
+
 ## Status
 
 Modelled only. Nothing in this folder has been printed, assembled or measured, and several bought-part sizes are assumed. Check the fits against the real parts before printing.

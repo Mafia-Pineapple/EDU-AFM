@@ -36,6 +36,23 @@ From a linear finite-element model that treats printed PA6 as solid and isotropi
 - It cannot add sideways stiffness; iteration 10 looks at that.
 - This is the best all-printed frame and is kept as the comparison case for the extrusion design.
 
+<!-- pictures:start -->
+## More pictures
+
+Model renders from every saved view. Nothing shown has been printed or built.
+
+|   |   |
+|---|---|
+| ![Front left](pictures/front_left.jpg)<br>*Front left* | ![Front right](pictures/front_right.jpg)<br>*Front right* |
+| ![Printed parts laid out on the print bed](pictures/on_print_bed.jpg)<br>*Printed parts laid out on the print bed* | ![Rear left](pictures/rear_left.jpg)<br>*Rear left* |
+| ![Rear right](pictures/rear_right.jpg)<br>*Rear right* | ![Side](pictures/side.jpg)<br>*Side* |
+| ![Top](pictures/top.jpg)<br>*Top* |   |
+
+![Topology optimisation of the column profile: the material layout it converged to](pictures/topopt.png)
+
+*Topology optimisation of the column profile: the material layout it converged to. The analysis is a comparison between designs, not a prediction.*
+<!-- pictures:end -->
+
 ## Status
 
 Modelled only. Nothing in this folder has been printed, assembled or measured, and several bought-part sizes are assumed. Check the fits against the real parts before printing.
