@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coarse Stage Shopping List</title>
+<style>
+html { color-scheme: light; }
+body { margin: 0; }
+[hidden] { display: none !important; }
+/* Layout: one narrow column of parts, grouped by section; each part is a row you can tick off.
+   A sticky bar at the top keeps the running total in view. */
+:root {
+  --bg: #f1f1f3; --panel: #ffffff; --line: #d9d9de; --fg: #1d1d22; --muted: #5d5d68;
+  --accent: #c81d6e; --accent-soft: #fbe3ee; --warn: #8a5a00; --warn-soft: #fff3d6; --done: #8b8b96;
+  --text: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --num: Consolas, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #1b1b1f; --panel: #26262b; --line: #3a3a42; --fg: #ececf0; --muted: #a9a9b4;
+  --accent: #ff6aae; --accent-soft: #46202f; --warn: #ffcf70; --warn-soft: #3d3118; --done: #74747f; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #1b1b1f; --panel: #26262b; --line: #3a3a42; --fg: #ececf0; --muted: #a9a9b4;
+  --accent: #ff6aae; --accent-soft: #46202f; --warn: #ffcf70; --warn-soft: #3d3118; --done: #74747f; color-scheme: dark }
+
+body { background: var(--bg); color: var(--fg); font-family: var(--text); font-size: 15px; line-height: 1.45; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--panel); }
+.wrap { max-width: 860px; margin: 0 auto; padding-block: 0 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.bar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--panel); border-bottom: 1px solid var(--line); }
+.bar .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; padding-block: 12px; }
+h1 { font-size: 18px; font-weight: 700; margin: 0; flex: 1 1 220px; text-wrap: balance; }
+.totals { display: flex; gap: 20px; }
+.totals div { display: flex; flex-direction: column; }
+.totals span { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.totals b { font-family: var(--num); font-size: 20px; font-variant-numeric: tabular-nums; }
+.totals .left b { color: var(--accent); }
+.lede { color: var(--muted); margin: 18px 0 0; max-width: 65ch; }
+.opt { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-weight: 600; }
+h2 { font-size: 13px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; margin: 30px 0 8px;
+  display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+h2 small { font-family: var(--num); font-size: 13px; letter-spacing: 0; color: var(--muted); font-weight: 400; }
+.list { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; }
+.item { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px 14px; border-top: 1px solid var(--line); }
+.item:first-child { border-top: 0; }
+.item input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--accent); }
+.name { font-weight: 600; }
+.name .qty { font-family: var(--num); font-weight: 400; color: var(--muted); margin-left: 6px; white-space: nowrap; }
+.price { font-family: var(--num); font-variant-numeric: tabular-nums; font-weight: 700; text-align: right; }
+.spec { grid-column: 2 / 4; color: var(--muted); font-size: 14px; }
+.flag { grid-column: 2 / 4; font-size: 13.5px; background: var(--warn-soft); color: var(--warn); padding: 5px 8px; border-radius: 3px; font-weight: 600; }
+.links { grid-column: 2 / 4; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+.links a { font-size: 13px; font-weight: 600; text-decoration: none; color: var(--accent); background: var(--accent-soft);
+  padding: 4px 10px; border-radius: 3px; }
+.links a:hover, .links a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.links code { font-family: var(--num); font-size: 12.5px; color: var(--muted); padding: 4px 0; }
+.item.got .name, .item.got .price { color: var(--done); text-decoration: line-through; }
+.item.got .spec, .item.got .flag, .item.got .links { display: none; }
+.plain { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 4px 14px; }
+.plain p { margin: 10px 0; }
+.plain b { font-weight: 600; }
+.foot { color: var(--muted); font-size: 13px; margin-top: 22px; max-width: 70ch; }
+</style>
+</head>
+<body>
+
+<div class="bar"><div class="wrap">
+  <h1>Coarse stage, stepper option</h1>
+  <div class="totals">
+    <div><span>Budget</span><b id="total">A$0</b></div>
+    <div class="left"><span>Left to buy</span><b id="left">A$0</b></div>
+  </div>
+</div></div>
+
+<div class="wrap">
+  <p class="lede">Everything to buy for the build candidate (iteration 8C) with a NEMA 17, a 100:1 gearbox and a TMC2209 driver. Tick a part off when it is ordered. Prices are budget estimates in AUD before 10% GST and shipping.</p>
+  <label class="opt"><input type="checkbox" id="showopt"> Include the optional encoder and indicator</label>
+  <div id="sections"></div>
+
+  <h2>Already have</h2>
+  <div class="plain">
+    <p><b>NUCLEO-H7S3L8 board.</b> Owned, powered from USB.</p>
+    <p><b>Printed parts.</b> About 262 g of PA6 on the university printer.</p>
+    <p><b>A bench supply.</b> If the team has one that gives 12 V at 2 A or more, the 12 V adapter can wait.</p>
+    <p><b>Your Jaycar NEMA 17.</b> A gearbox on its own (from about A$24) could fit it, but its shaft and bolt pattern are not recorded.</p>
+  </div>
+  <p class="foot">Listings were found on AliExpress on 22 November 2026 and are starting points, not vetted sellers. Search-page prices are for the cheapest variant, and anything showing A$1.49 is a new-customer deal. Ticks are saved in this browser only.</p>
+</div>
+
+<script>
+const S = "https://www.aliexpress.com/w/wholesale-", I = "https://www.aliexpress.com/item/";
+const sections = [
+  { title: "Mechanical", items: [
+    { id: "m1", name: "Geared stepper motor", qty: "1", price: 60, spec: "NEMA 17 with a 100:1 planetary gearbox as one unit. 8 mm output shaft, about 1.7 A per phase. Gearbox face: four M3 on a 28 mm circle, 22 mm pilot.", flag: "Choose the 100:1 ratio in the listing. The price shown is for the cheapest ratio.", item: "1005008237193640", search: "nema17-geared-stepper-motor-planetary-100%3A1-8mm-output-shaft" },
+    { id: "m2", name: "MGN12 rail with MGN12H carriage", qty: "1", price: 18, spec: "100 mm rail with one H (long) carriage.", item: "1005006184354973", search: "MGN12H-linear-rail-100mm-with-carriage" },
+    { id: "m3", name: "2040 aluminium extrusion", qty: "1", price: 15, spec: "200 mm, to be cut to 175 mm.", item: "1005001604693930", search: "2040-v-slot-aluminium-extrusion-200mm" },
+    { id: "m4", name: "T8 lead screw", qty: "1", price: 6, spec: "8 mm diameter, 100 mm long. The model uses 55 mm.", flag: "Pick lead 2 mm. Many listings default to 8 mm.", item: "1005012021633636", search: "T8-lead-screw-anti-backlash-nut-lead-2mm-150mm" },
+    { id: "m5", name: "T8 anti-backlash nut", qty: "1", price: 8, spec: "Spring-loaded, lead 2 mm to match the screw.", flag: "This example is a one-piece plastic nut. The model shows a two-piece brass one, so check the flange holes against the carriage plate.", item: "1005005656532957", search: "T8-lead-screw-anti-backlash-nut-lead-2mm-150mm" },
+    { id: "m6", name: "Jaw coupler", qty: "1", price: 6, spec: "8 mm to 8 mm bore, 25 mm diameter, 30 mm long (D25 L30).", item: "4000767661975", search: "plum-jaw-coupling-8mm-8mm-D25-L30" },
+    { id: "m7", name: "M5 T-nuts", qty: "10 used, buy 20", price: 3, spec: "Hammer-head type for 20-series extrusion, so they drop in after the ends are closed.", item: "1005004508892684", search: "2020-M5-T-nut-hammer-head" },
+    { id: "m8", name: "M3 T-nuts", qty: "4 used, buy 20", price: 3, spec: "Same type, M3 thread. They hold the rail.", item: "1005004508892684", search: "2020-M5-T-nut-hammer-head" },
+    { id: "m9", name: "M3 heat-set inserts", qty: "pack of 50", price: 4, spec: "M3, 4 mm long.", flag: "The model's insert is 4.2 mm outside diameter. The common M3x4x5 is 5 mm and will not fit.", search: "M3-heat-set-insert-brass-knurled-M3x4x5" },
+    { id: "m10", name: "Socket head cap screws", qty: "26", price: 10, spec: "M3 x 8: 4. M3 x 12: 8. M5 x 10: 6. M5 x 12: 8. Buy a pack of each size.", item: "32968483467", search: "socket-head-cap-screw-assortment-kit-M2-M3-M5-12.9" },
+    { id: "m11", name: "Screws the model leaves out", qty: "to suit", price: 8, spec: "M6 for bolting the foot down (up to 9), M2 x 4 for the cantilever holder, M3 for the nut flange and the holder bracket.", flag: "Lengths are not in the model. Measure the printed parts first.", search: "M6-socket-head-cap-screw-stainless-M6x16" },
+    { id: "m12", name: "M5 flat washers", qty: "8", price: 2, spec: "6 regular (15 mm outside) and 2 narrow (11 mm outside).", text: "M5 flat washer 304" },
+    { id: "m13", name: "M5 tap", qty: "1", price: 4, spec: "For the extrusion's end holes. Skip it if the extrusion comes tapped.", search: "M5-spiral-tap-HSS-machine-tap" },
+  ]},
+  { title: "Electronics and power", items: [
+    { id: "e1", name: "TMC2209 driver module", qty: "2 (one spare)", price: 12, spec: "StepStick format with a heatsink.", item: "33028050145", search: "TMC2209-stepper-driver-module" },
+    { id: "e2", name: "Driver carrier board", qty: "2", price: 5, spec: "Sold as a \"42 stepper motor driver expansion board\". Gives screw terminals and a capacitor.", flag: "These usually run the driver's logic at 5 V. Feed the logic pin from the Nucleo's 3.3 V instead. I have not checked this board's schematic.", item: "1005006983140570", search: "42-stepper-driver-expansion-board-A4988-DRV8825-control-shield" },
+    { id: "e3", name: "Endstop switches with cables", qty: "3", price: 5, spec: "Lever microswitch on a small board: home, upper limit, lower limit.", item: "1005006336848591", search: "mechanical-endstop-limit-switch-module-3d-printer" },
+    { id: "e4", name: "12 V power adapter", qty: "1", price: 15, spec: "12 V, 5 A, regulated, AU plug, 5.5 x 2.1 mm barrel, centre positive.", flag: "AliExpress adapters rarely carry the Australian RCM mark. A Jaycar one avoids the question at uni.", item: "1005012745013687", search: "12V-5A-power-adapter-AU-plug-5.5x2.1" },
+    { id: "e5", name: "Barrel jack to screw terminal", qty: "2", price: 3, spec: "Female, 5.5 x 2.1 mm.", item: "1005005372734833", search: "DC-barrel-jack-female-screw-terminal-adapter-5.5x2.1" },
+    { id: "e6", name: "Emergency stop button", qty: "1", price: 6, spec: "22 mm mushroom head, normally closed, in a box. Goes in the 12 V line to the driver.", item: "1005012691741591", search: "emergency-stop-switch-22mm-mushroom-with-box" },
+    { id: "e7", name: "Capacitors", qty: "pack of 10", price: 3, spec: "100 uF, 35 V or 50 V electrolytic.", text: "100uF 35V electrolytic capacitor" },
+    { id: "e8", name: "Jumper wires", qty: "1 set", price: 4, spec: "Female to female and male to female, 20 cm.", text: "dupont jumper wire 20cm 40pin" },
+    { id: "e9", name: "Hook-up wire", qty: "a few metres", price: 5, spec: "22 AWG or thicker, red and black, for the 12 V line.", text: "22AWG silicone wire red black" },
+    { id: "e10", name: "Breadboard", qty: "1", price: 4, spec: "Solderless, for bench wiring before any PCB.", text: "830 point breadboard" },
+    { id: "e11", name: "Heat shrink and cable ties", qty: "small packs", price: 4, spec: "For strain relief." },
+  ]},
+  { title: "Optional", optional: true, items: [
+    { id: "o1", name: "AS5600 encoder board with magnet", qty: "2", price: 4, spec: "Checks that the motor turned.", flag: "It reads a magnet on the end of the motor shaft, and a geared stepper normally has no rear shaft. Decide where the magnet goes first.", search: "AS5600-magnetic-encoder-module-with-magnet" },
+    { id: "o2", name: "Digital indicator", qty: "1", price: 50, spec: "0.001 mm resolution, 12.7 mm range, 8 mm stem, for the top cap.", flag: "Good for seeing movement on the bench. It is not a calibrated reference, so it cannot prove the 2 micron target.", search: "digital-dial-indicator-0.001mm-12.7mm" },
+  ]},
+];
+
+let got = {}, showOpt = false;
+try { got = JSON.parse(localStorage.getItem("bom-got") || "{}"); showOpt = localStorage.getItem("bom-opt") === "1"; } catch (e) {}
+const save = () => { try { localStorage.setItem("bom-got", JSON.stringify(got)); localStorage.setItem("bom-opt", showOpt ? "1" : "0"); } catch (e) {} };
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+const host = document.getElementById("sections");
+
+function render() {
+  host.textContent = "";
+  let total = 0, left = 0;
+  for (const s of sections) {
+    if (s.optional && !showOpt) continue;
+    const sum = s.items.reduce((a, i) => a + i.price, 0);
+    const h = el("h2", null, s.title); h.append(el("small", null, "A$" + sum)); host.append(h);
+    const list = el("div", "list");
+    for (const it of s.items) {
+      total += it.price; if (!got[it.id]) left += it.price;
+      const row = el("label", "item" + (got[it.id] ? " got" : ""));
+      const box = el("input"); box.type = "checkbox"; box.id = "got-" + it.id; box.checked = !!got[it.id];
+      box.addEventListener("change", () => { got[it.id] = box.checked; save(); render(); });
+      const name = el("div", "name", it.name); name.append(el("span", "qty", "x " + it.qty));
+      row.append(box, name, el("div", "price", "A$" + it.price), el("div", "spec", it.spec));
+      if (it.flag) row.append(el("div", "flag", it.flag));
+      const links = el("div", "links");
+      if (it.item) { const a = el("a", null, "Example listing"); a.href = I + it.item + ".html"; a.target = "_blank"; a.rel = "noopener"; links.append(a); }
+      if (it.search) { const a = el("a", null, "Search AliExpress"); a.href = S + it.search + ".html"; a.target = "_blank"; a.rel = "noopener"; links.append(a); }
+      if (it.text) links.append(el("code", null, "Search for: " + it.text));
+      if (links.childNodes.length) row.append(links);
+      list.append(row);
+    }
+    host.append(list);
+  }
+  document.getElementById("total").textContent = "A$" + total;
+  document.getElementById("left").textContent = "A$" + left;
+}
+const opt = document.getElementById("showopt");
+opt.checked = showOpt;
+opt.addEventListener("change", () => { showOpt = opt.checked; save(); render(); });
+render();
+</script>
+</body>
+</html>

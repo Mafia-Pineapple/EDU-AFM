@@ -97,6 +97,11 @@ stiffness of the assembly; the Foot is assumed bolted down with all nine M6 scre
 20-series extrusion, socket head cap screws and washers, M3 heat-set inserts. For bench tests: a digital
 indicator with an 8 mm stem.
 
+The full list with sizes, quantities, budget prices and AliExpress links is in
+[`shopping_list.html`](shopping_list.html)
+([open it as a page](https://htmlpreview.github.io/?https://github.com/Mafia-Pineapple/EDU-AFM/blob/main/coarse_approach/iteration_08C_solidworks_remodel/shopping_list.html)).
+Prices are estimates from 22 November 2026, and nothing on it has been bought.
+
 ## Notes and limits
 
 - The four remodelled parts are dimensioned directly; they do not use global variables or equations.
