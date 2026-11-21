@@ -9,12 +9,13 @@ temporary folder the run actually used.
 
 ## How the window is organised
 
-The window has three layers that stay in the same place on every page:
+The window has three parts that stay in the same place on every page:
 
-1. **Top bar.** The logo returns to Home. Next to it is one tab per subsystem of the microscope:
-   Coarse approach, Nanopositioner, Demodulator and Cantilever readout. STOP is always at the far right.
-2. **Second bar.** On the left, the pages of the module that is open. On the right, that module's own
-   connection controls, so each subsystem connects to its own hardware.
+1. **Sidebar.** The logo and Home, then one entry per subsystem of the microscope: Coarse approach,
+   Nanopositioner, Demodulator and Cantilever readout. Below them are the most recent trial runs, and
+   at the bottom the state of each subsystem's hardware. The sidebar can be hidden.
+2. **Top bar.** On the left, the pages of the module that is open. On the right, that module's own
+   connection controls, so each subsystem connects to its own hardware, and STOP at the far right.
 3. **Page.** The content of the selected page.
 
 Coarse approach is the module that is built. The other three are placeholder pages that record what is
@@ -28,31 +29,37 @@ planned and how each would connect; their controls are present but disabled.
 4. [Coarse approach: control, connected but not homed](#4-coarse-approach-control-connected-but-not-homed)
 5. [Coarse approach: control, while a command runs](#5-coarse-approach-control-while-a-command-runs)
 6. [Coarse approach: control, homed and in use](#6-coarse-approach-control-homed-and-in-use)
-7. [3D view: a simulated scan part-way through](#7-3d-view-a-simulated-scan-part-way-through)
-8. [3D view: the finished scan](#8-3d-view-the-finished-scan)
+7. [Home: a simulated scan part-way through](#7-home-a-simulated-scan-part-way-through)
+8. [Home: the finished scan](#8-home-the-finished-scan)
 9. [Coarse approach: trials, set up](#9-coarse-approach-trials-set-up)
 10. [Coarse approach: trials, results](#10-coarse-approach-trials-results)
-11. [Coarse approach: log](#11-coarse-approach-log)
-12. [Coarse approach: settings](#12-coarse-approach-settings)
-13. [Home: with the coarse stage connected](#13-home-with-the-coarse-stage-connected)
-14. [Nanopositioner: planned](#14-nanopositioner-planned)
-15. [Demodulator: planned](#15-demodulator-planned)
-16. [Cantilever readout: planned](#16-cantilever-readout-planned)
-17. [Light theme](#17-light-theme)
+11. [Sidebar: recent runs](#11-sidebar-recent-runs)
+12. [Coarse approach: with the sidebar hidden](#12-coarse-approach-with-the-sidebar-hidden)
+13. [Coarse approach: log](#13-coarse-approach-log)
+14. [Coarse approach: settings](#14-coarse-approach-settings)
+15. [Nanopositioner: planned](#15-nanopositioner-planned)
+16. [Demodulator: planned](#16-demodulator-planned)
+17. [Cantilever readout: planned](#17-cantilever-readout-planned)
+18. [Light theme](#18-light-theme)
 
 ## 1. Home: overview
 
 ![Home: overview](screenshots/01-home-overview.png)
 
-The page the app opens on. One tile per subsystem, each with a status chip, a one-line summary of what the subsystem does and a line saying what state it is in.
+The page the app opens on. The 3D view of a scan is on the left. On the right is one card per subsystem, each with a status chip and a line saying what state it is in.
 
 | | Control | What it does |
 |---|---|---|
 | 1 | Logo | Returns to this page from anywhere. |
-| 2 | Module tabs | One per subsystem. The open module is highlighted. |
-| 3 | Status chip | Disconnected, connected, moving or fault for the coarse stage; "Planned" for modules that are not built. |
-| 4 | SIMULATED chip | Shown whenever the simulated stage is selected, so a simulated run is never mistaken for a real one. |
-| 5 | Open button | Opens the module. Planned modules say "See what is planned" instead. |
+| 2 | Modules | One entry per subsystem. The open one is highlighted. |
+| 3 | Recent runs | The newest saved trial runs. Empty until one is run. |
+| 4 | Hardware state | One icon per subsystem, with a bar in the colour of its state. |
+| 5 | Settings | Opens the app settings. |
+| 6 | Sidebar switch | Hides or shows the sidebar. |
+| 7 | 3D view | Empty until a scan is run. |
+| 8 | Status chip | Not connected, ready, moving or fault for the coarse stage; "Not built" for modules that are planned. |
+| 9 | SIMULATED chip | Shown whenever the simulated stage is selected, so a simulated run is never mistaken for a real one. |
+| 10 | Open button | Opens the module. Planned modules say "Planned" instead. |
 
 ## 2. Home: settings
 
@@ -76,11 +83,11 @@ The control page as it opens. Every motion control is disabled until a stage is 
 | | Control | What it does |
 |---|---|---|
 | 1 | Module pages | Control, Trials, Log and Settings for the coarse stage. |
-| 2 | Connection state | Disconnected, or the connected device. |
-| 3 | Simulated banner | Visible whenever the simulated stage is selected. |
-| 4 | Mechanism | Which stage to drive: the Thorlabs TDC001 controller or the simulated stage. |
-| 5 | Connect | Opens the connection. Becomes Disconnect once connected. |
-| 6 | 3D view | Empty until a scan is run. |
+| 2 | Simulated banner | Visible whenever the simulated stage is selected. |
+| 3 | Mechanism | Which stage to drive: the Thorlabs TDC001 controller or the simulated stage. |
+| 4 | Connect | Opens the connection. Becomes Disconnect once connected. |
+| 5 | Stage model | A drawing of the stage. Grey until there is a reading to place the carriage from. |
+| 6 | STOP | Stops whatever command is running. Enabled only while something is moving; Esc and Space do the same. |
 | 7 | Jog dial | Greyed out until connected. |
 
 ## 4. Coarse approach: control, connected but not homed
@@ -91,13 +98,15 @@ After Connect the position is read continuously. The reference line says Unrefer
 
 | | Control | What it does |
 |---|---|---|
-| 1 | State | Idle, moving or fault. |
-| 2 | Position | Large readout in nominal millimetres. |
-| 3 | Counts | The controller's own position value, always shown. |
-| 4 | Reference | Says whether the ends have been found. |
-| 5 | Home | Finds both ends of travel. Asks first, because it is a full-travel move. |
-| 6 | Target | Disabled until the stage is homed. |
-| 7 | Speed | Speed as a percentage of the stage's full speed. |
+| 1 | Connected device | Names what is connected. Empty while nothing is. |
+| 2 | Stage model | The carriage, in pink, sits at the same fraction of travel as the reading. |
+| 3 | State | Idle, moving or fault. |
+| 4 | Position | Large readout in nominal millimetres. |
+| 5 | Counts | The controller's own position value, always shown. |
+| 6 | Reference | Says whether the ends have been found. |
+| 7 | Home | Finds both ends of travel. Asks first, because it is a full-travel move. |
+| 8 | Target | Disabled until the stage is homed. |
+| 9 | Speed | Speed as a percentage of the stage's full speed. |
 
 ## 5. Coarse approach: control, while a command runs
 
@@ -116,25 +125,26 @@ Homing in progress. While any command runs, STOP is live and every other motion 
 
 ![Coarse approach: control, homed and in use](screenshots/06-control-homed.png)
 
-The working view. Left column: the 3D view above the position history. Right column: the reading, the travel bar and the jog controls.
+The working view. Left column: the stage model above the position history. Right column: the reading, the travel bar and the jog controls.
 
 | | Control | What it does |
 |---|---|---|
-| 1 | Position history | Position against time for this session. The trace here is three moves to a target and four jogs. |
-| 2 | History window | How many minutes the chart shows. |
-| 3 | Hide or show | Hides the chart; it keeps recording while hidden. |
-| 4 | Position | Nominal millimetres from the top end, with counts beside it. |
-| 5 | Travel bar | Where the carriage is between the two ends. |
-| 6 | Jog dial | Top half moves up, bottom half moves down. Bands further from the centre are bigger steps; each band shows its signed distance. |
-| 7 | Home | Runs the end-to-end reference again. |
-| 8 | Go to an end | Drives to the top or bottom end. Always asks first. |
-| 9 | Target | Type a position in nominal millimetres. |
-| 10 | Go | Moves to the target. |
-| 11 | Speed | Applies to the next command and is remembered. |
+| 1 | Stage model | Follows the reading. Drag to rotate, scroll to zoom. |
+| 2 | Position history | Position against time for this session. The trace here is three moves to a target and four jogs. |
+| 3 | History window | How many minutes the chart shows. |
+| 4 | Hide or show | Hides the chart; it keeps recording while hidden. |
+| 5 | Position | Nominal millimetres from the top end, with counts beside it. |
+| 6 | Travel bar | Where the carriage is between the two ends. |
+| 7 | Jog dial | Top half moves up, bottom half moves down. Bands further from the centre are bigger steps; each band shows its signed distance. |
+| 8 | Home | Runs the end-to-end reference again. |
+| 9 | Go to an end | Drives to the top or bottom end. Always asks first. |
+| 10 | Target | Type a position in nominal millimetres. |
+| 11 | Go | Moves to the target. |
+| 12 | Speed | Applies to the next command and is remembered. |
 
-## 7. 3D view: a simulated scan part-way through
+## 7. Home: a simulated scan part-way through
 
-![3D view: a simulated scan part-way through](screenshots/07-scan-running.png)
+![Home: a simulated scan part-way through](screenshots/07-scan-running.png)
 
 The 3D view builds the surface line by line, the way a raster scan arrives. Lines that have not been scanned yet are drawn flat and grey. The sample is simulated: no scanner is connected.
 
@@ -143,10 +153,12 @@ The 3D view builds the surface line by line, the way a raster scan arrives. Line
 | 1 | Caption | Says the sample is simulated and which line is being scanned. |
 | 2 | Stop scan | Stops part-way. Running a scan does not command the stage. |
 | 3 | Surface | Drag to rotate, scroll to zoom. |
+| 4 | Status chip | The overview follows the stage: it now shows the stage is ready. |
+| 5 | Status line | Position and reference state. |
 
-## 8. 3D view: the finished scan
+## 8. Home: the finished scan
 
-![3D view: the finished scan](screenshots/08-scan-complete.png)
+![Home: the finished scan](screenshots/08-scan-complete.png)
 
 The complete height map, coloured by height in the app's pink.
 
@@ -186,9 +198,32 @@ After the run. Each row is one approach. The figures here come from the simulate
 | 3 | Open trials folder | Opens the folder holding the CSV files. |
 | 4 | Progress | The file being written and how far the run has got. |
 
-## 11. Coarse approach: log
+## 11. Sidebar: recent runs
 
-![Coarse approach: log](screenshots/11-log.png)
+![Sidebar: recent runs](screenshots/11-recent-runs.png)
+
+Each finished trial run is listed in the sidebar, newest first.
+
+| | Control | What it does |
+|---|---|---|
+| 1 | A saved run | Type, number of trials, start time and stage. Selecting it opens its CSV file. |
+| 2 | Selected stage | The stage in use and its state. |
+
+## 12. Coarse approach: with the sidebar hidden
+
+![Coarse approach: with the sidebar hidden](screenshots/12-sidebar-hidden.png)
+
+Hiding the sidebar gives the page the full width. The top bar then names the open module and carries the hardware state, so neither is lost.
+
+| | Control | What it does |
+|---|---|---|
+| 1 | Sidebar switch | Shows the sidebar again. |
+| 2 | Module name | Which module is open. |
+| 3 | Hardware state | The same icons as the sidebar. Selecting one opens that module. |
+
+## 13. Coarse approach: log
+
+![Coarse approach: log](screenshots/13-log.png)
 
 Everything the session did, with times: connection, each command, how it ended, and any fault.
 
@@ -198,9 +233,9 @@ Everything the session did, with times: connection, each command, how it ended, 
 | 2 | Open session log | Opens the file itself. |
 | 3 | Log | Read-only view of the session so far. |
 
-## 12. Coarse approach: settings
+## 14. Coarse approach: settings
 
-![Coarse approach: settings](screenshots/12-coarse-settings.png)
+![Coarse approach: settings](screenshots/14-coarse-settings.png)
 
 Settings that belong to the selected stage.
 
@@ -211,59 +246,48 @@ Settings that belong to the selected stage.
 | 3 | Save steps | Stores them for this stage and relabels the dial. |
 | 4 | Display scale | Counts per nominal millimetre, with a reminder that millimetres are an estimate from the two ends. |
 
-## 13. Home: with the coarse stage connected
+## 15. Nanopositioner: planned
 
-![Home: with the coarse stage connected](screenshots/13-home-connected.png)
-
-The overview follows the stage. The coarse tile now shows it connected and where it is.
-
-| | Control | What it does |
-|---|---|---|
-| 1 | Status chip | Now shows the stage is connected. |
-| 2 | Status line | Position and reference state. |
-
-## 14. Nanopositioner: planned
-
-![Nanopositioner: planned](screenshots/14-nanopositioner.png)
+![Nanopositioner: planned](screenshots/15-nanopositioner.png)
 
 The fine XYZ scanner. This page is a placeholder: it says the module is not built, lists what is planned for it and how it would connect.
 
 | | Control | What it does |
 |---|---|---|
-| 1 | Module tab | Every subsystem has its tab from the start, so the layout does not change as modules are built. |
+| 1 | Module entry | Every subsystem has its entry from the start, so the layout does not change as modules are built. |
 | 2 | Module controls | Its own Connect, disabled until the module exists. |
 | 3 | Status | States plainly that the module is not built yet. |
 | 4 | Connection | How the module is expected to connect. |
 
-## 15. Demodulator: planned
+## 16. Demodulator: planned
 
-![Demodulator: planned](screenshots/15-demodulator.png)
+![Demodulator: planned](screenshots/16-demodulator.png)
 
 The signal chain that turns the cantilever signal into amplitude and phase. This page is a placeholder: it says the module is not built, lists what is planned for it and how it would connect.
 
 | | Control | What it does |
 |---|---|---|
-| 1 | Module tab | Every subsystem has its tab from the start, so the layout does not change as modules are built. |
+| 1 | Module entry | Every subsystem has its entry from the start, so the layout does not change as modules are built. |
 | 2 | Module controls | Its own Connect, disabled until the module exists. |
 | 3 | Status | States plainly that the module is not built yet. |
 | 4 | Connection | How the module is expected to connect. |
 
-## 16. Cantilever readout: planned
+## 17. Cantilever readout: planned
 
-![Cantilever readout: planned](screenshots/16-cantilever.png)
+![Cantilever readout: planned](screenshots/17-cantilever.png)
 
 The self-sensing cantilever readout. This page is a placeholder: it says the module is not built, lists what is planned for it and how it would connect.
 
 | | Control | What it does |
 |---|---|---|
-| 1 | Module tab | Every subsystem has its tab from the start, so the layout does not change as modules are built. |
+| 1 | Module entry | Every subsystem has its entry from the start, so the layout does not change as modules are built. |
 | 2 | Module controls | Its own Connect, disabled until the module exists. |
 | 3 | Status | States plainly that the module is not built yet. |
 | 4 | Connection | How the module is expected to connect. |
 
-## 17. Light theme
+## 18. Light theme
 
-![Light theme](screenshots/17-light-theme.png)
+![Light theme](screenshots/18-light-theme.png)
 
 The same control page in the light theme, for a bright lab or a projector.
 
@@ -272,5 +296,7 @@ The same control page in the light theme, for a bright lab or a projector.
 - The app has only been run against the simulated stage for these pictures. The Thorlabs TDC001 driver
   is in the app with its own tests, but nothing here is a bench result.
 - The 3D view draws a simulated sample. No scanner or cantilever signal is connected to it yet.
+- The stage model on the control page is a drawing of the build candidate (iteration 8C) placed from
+  the position reading. It is not a camera, and its travel is not to scale with the stage being driven.
 - The trial figures are the simulated controller's own readings, so they show that the sequence runs,
   not how repeatable a real stage is.

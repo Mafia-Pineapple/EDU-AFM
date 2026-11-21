@@ -1,10 +1,11 @@
-"""The Home overview: the status of each component of the instrument, and how to get started."""
+"""The Home overview: the 3D view of a scan, and the status of each component of the instrument."""
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
 from . import theme
 from .modules import COARSE, PLANNED
+from .scan_panel import ScanPanel
 from .widgets import card, label
 
 STEPS = (
@@ -21,18 +22,29 @@ class HomePage(QWidget):
         self.open_buttons = {}
         self.status_labels = {}
         self.status_chips = {}
-        outer = QVBoxLayout(self)
+        outer = QHBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(12)
-        outer.addWidget(label("Instrument status", role="pagetitle"))
-        self.summary = label("", role="muted")
-        outer.addWidget(self.summary)
 
-        grid = QGridLayout()
-        grid.setSpacing(12)
+        # Left: the scan. It is what the whole instrument produces, so it lives on Home.
+        self.scan_panel = ScanPanel()
+        outer.addWidget(self.scan_panel, 3)
+
+        # Right: one card per component, then how to get started.
+        side = QVBoxLayout()
+        side.setSpacing(12)
+        outer.addLayout(side, 2)
+        frame, layout = card(margins=(16, 12, 16, 12), spacing=2)
+        layout.addWidget(label("Instrument status", role="heading"))
+        self.summary = label("", role="muted")
+        self.summary.setWordWrap(True)
+        layout.addWidget(self.summary)
+        side.addWidget(frame)
+
         modules = (COARSE, *PLANNED)
-        for index, module in enumerate(modules):
-            frame, layout = card()
+        for module in modules:
+            frame, layout = card(margins=(16, 10, 12, 10), spacing=4)
+            frame.setToolTip(module.summary)
             head = QHBoxLayout()
             head.setSpacing(8)
             head.addWidget(label(module.name, role="heading"))
@@ -44,43 +56,35 @@ class HomePage(QWidget):
                 self.simulated_chip.setProperty("state", "warn")
                 head.addWidget(self.simulated_chip)
             head.addStretch(1)
-            layout.addLayout(head)
-            summary = label(module.summary)
-            status = label("", role="muted")
-            for text in (summary, status):
-                # Wrapped labels under-report their height, so each is given room for two lines.
-                text.setWordWrap(True)
-                text.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
-                text.setMinimumHeight(2 * text.fontMetrics().lineSpacing() + 6)
-                layout.addWidget(text)
-            self.status_labels[module.key] = status
-            button = QPushButton(f"Open {module.name}" if module.built else "See what is planned")
-            button.setMinimumHeight(34)
-            if module.built:
-                button.setProperty("role", "primary")
+            button = QPushButton("Open" if module.built else "Planned")
+            button.setProperty("role", "quiet")
+            button.setFixedWidth(78)
+            button.setToolTip(f"Open {module.name}" if module.built else f"See what is planned for {module.name}")
             button.clicked.connect(lambda _=False, key=module.key: window.select_module(key))
-            row = QHBoxLayout()
-            row.addWidget(button)
-            row.addStretch(1)
-            layout.addLayout(row)
+            head.addWidget(button)
             self.open_buttons[module.key] = button
-            grid.addWidget(frame, index // 2, index % 2)
+            layout.addLayout(head)
+            status = label("", role="muted")
+            # A wrapped label under-reports its height, so it is given room for two lines.
+            status.setWordWrap(True)
+            status.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+            status.setMinimumHeight(2 * status.fontMetrics().lineSpacing() + 4)
+            layout.addWidget(status)
+            self.status_labels[module.key] = status
+            side.addWidget(frame)
             if not module.built:
                 self.show_chip(chip, "off", "NOT BUILT")
                 status.setText(f"Planned. {module.device}: not connected, nothing to show yet.")
-        grid.setColumnStretch(0, 1)
-        grid.setColumnStretch(1, 1)
-        outer.addLayout(grid)
         self.total = len(modules)
 
-        frame, layout = card()
+        frame, layout = card(margins=(16, 12, 16, 12), spacing=6)
         layout.addWidget(label("Getting started", role="heading"))
         for number, text in enumerate(STEPS, start=1):
             step = label(f"{number}.  {text}")
             step.setWordWrap(True)
             layout.addWidget(step)
-        outer.addWidget(frame)
-        outer.addStretch(1)
+        side.addWidget(frame)
+        side.addStretch(1)
 
     @staticmethod
     def show_chip(chip, state, text):

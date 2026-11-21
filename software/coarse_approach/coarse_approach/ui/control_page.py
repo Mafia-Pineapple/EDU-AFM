@@ -1,20 +1,18 @@
 """The Control page, laid out like a slicer's device page.
 
-Left column: the 3D view of a scan (fed by the simulated sample until a scanner exists) above the
-position history.
+Left column: a model of the stage whose carriage follows the position reading, above the position
+history.
 Right column: the live reading, then the jog dial (toward the top in its upper half, Home at the hub,
 toward the bottom in its lower half) with the end buttons beside it, then target and speed.
 """
 
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLineEdit, QPushButton, QSlider, QStackedWidget,
-                               QVBoxLayout, QWidget)
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLineEdit, QPushButton, QSlider, QVBoxLayout, QWidget
 
 from ..mechanisms.base import End, Reference
-from ..simulation import SimulatedScan
 from ..trials import parse_number
 from . import theme
-from .surface_view import SurfaceView
+from .stage_view import StagePanel
 from .widgets import Badge, JogDial, PositionChart, TravelBar, card, label
 
 
@@ -37,46 +35,10 @@ class ControlPage(QWidget):
         outer.addLayout(left, 3)
         outer.addLayout(right, 2)
 
-        # 3D view of a scan. The only source so far is the simulated sample: nothing here is instrument data.
-        self.view_card, view = card(margins=(0, 0, 0, 0), spacing=0)
-        head = QHBoxLayout()
-        head.setContentsMargins(14, 7, 10, 7)
-        head.setSpacing(10)
-        head.addWidget(label("3D view", role="heading"))
-        head.addStretch(1)
-        self.view_caption = label("Simulated sample", role="caption")
-        head.addWidget(self.view_caption)
-        self.scan_button = QPushButton("Run scan")
-        self.scan_button.setProperty("role", "quiet")
-        self.scan_button.setFixedWidth(84)
-        self.scan_button.setToolTip("Scan the simulated sample line by line. This does not move the instrument.")
-        self.scan_button.clicked.connect(self.toggle_scan)
-        head.addWidget(self.scan_button)
-        view.addLayout(head)
-        self.view_stack = QStackedWidget()
-        self.view_stack.setMinimumHeight(150)
-        empty = QFrame()
-        empty.setObjectName("viewport")
-        inside = QVBoxLayout(empty)
-        inside.addStretch(1)
-        self.view_label = label("No scan yet")
-        self.view_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        inside.addWidget(self.view_label)
-        hint = label("Run a scan of the simulated sample to see it here. No scanner is connected to the app yet.",
-                     role="caption")
-        hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        hint.setWordWrap(True)
-        inside.addWidget(hint)
-        inside.addStretch(1)
-        self.view_stack.addWidget(empty)
-        self.surface_view = SurfaceView()
-        self.view_stack.addWidget(self.surface_view)
-        view.addWidget(self.view_stack, 1)
+        # A model of the stage, with its carriage placed from the position reading.
+        self.view_card = self.stage_panel = StagePanel()
+        self.stage_view = self.stage_panel.stage_view
         left.addWidget(self.view_card, 1)
-        self.scan = SimulatedScan()
-        self.scan_timer = QTimer(self)
-        self.scan_timer.setInterval(40)        # one line per tick: a 128-line scan takes about five seconds
-        self.scan_timer.timeout.connect(self.scan_step)
 
         # Position history: the window is selectable and the chart can be hidden.
         self.chart_card, chart_layout = card(margins=(14, 8, 14, 6), spacing=2)
@@ -213,34 +175,10 @@ class ControlPage(QWidget):
         self.chart_range.currentIndexChanged.connect(self.change_chart_range)
         self.chart_toggle.clicked.connect(lambda: self.show_chart(not self.chart_shown, save=True))
 
-    # 3D view --------------------------------------------------------------------
-
-    def toggle_scan(self):
-        if self.scan_timer.isActive():
-            self.end_scan("stopped at")
-            return
-        self.scan.restart()
-        self.view_stack.setCurrentWidget(self.surface_view)
-        self.scan_button.setText("Stop scan")
-        self.scan_timer.start()
-
-    def scan_step(self):
-        line = self.scan.scan_line()
-        if line is not None:
-            self.surface_view.show_heights(self.scan.heights_nm)
-            self.view_caption.setText(f"Simulated sample  ·  line {line + 1} of {self.scan.lines}")
-        if self.scan.done:
-            self.end_scan("complete,")
-
-    def end_scan(self, how):
-        self.scan_timer.stop()
-        self.scan_button.setText("Run scan")
-        self.view_caption.setText(f"Simulated sample  ·  {how} line {self.scan.next_line} of {self.scan.lines}")
-
     # Position history -----------------------------------------------------------
 
     def show_chart(self, shown, save=False):
-        """Hide or show the chart. The 3D view takes the freed space."""
+        """Hide or show the chart. The stage model takes the freed space."""
         self.chart_shown = shown
         self.chart.setVisible(shown)
         self.chart_range.setVisible(shown)
@@ -314,6 +252,7 @@ class ControlPage(QWidget):
             self.chart.add(reading.mm)
             self.relabel_steps()        # the scale changes once both ends are measured
         self.travel_bar.show_reading(reading, description.travel_mm)
+        self.stage_panel.show_reading(reading, description.travel_mm)
 
     def update_enabled(self):
         window = self.window

@@ -1,15 +1,17 @@
-"""The main window: logo and module tabs across the top, each module's pages and controls beneath."""
+"""The main window: modules, recent runs and hardware state down the side; the open module's pages,
+its connection controls and Stop across the top."""
 
 from pathlib import Path
 import sys
 import time
 
-from PySide6.QtCore import QEvent, Qt
+from PySide6.QtCore import QEvent, QSize, Qt
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QFrame, QHBoxLayout, QLabel, QMainWindow,
                                QMessageBox, QPushButton, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget)
 
 from ..mechanisms import REGISTRY
+from .. import trials
 from ..storage import import_legacy_tdc001
 from . import theme
 from .app_settings_page import AppSettingsPage
@@ -21,8 +23,9 @@ from .modules import BY_KEY, COARSE, HOME, MODULES, PLANNED
 from .paths import asset
 from .placeholder_page import PlaceholderPage, PlannedBar
 from .settings_page import SettingsPage
+from .sidebar import HardwareStrip, Sidebar, glyph_icon
 from .trials_page import TrialsPage
-from .widgets import Mark, label
+from .widgets import ElidedLabel, label
 
 
 SETUP_WORDING = (" Confirm both physical limits and directions have been verified, the stage is secured "
@@ -31,6 +34,8 @@ SIMULATED_BANNER = "SIMULATED"
 STOP_KEYS = (Qt.Key.Key_Escape, Qt.Key.Key_Space)
 STOP_KEY_GRACE_S = 1.5
 LEGACY_FILE = "tdc001_bench_settings.json"
+MIN_WIDTH = 1000
+MIN_WIDTH_WITH_SIDEBAR = 1200       # room for the sidebar beside the top bar's controls
 
 
 def quiet(message, visible=True):
@@ -61,62 +66,54 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("EDU-AFM")
         if asset("icon.ico").exists():
             self.setWindowIcon(QIcon(str(asset("icon.ico"))))
-        self.setMinimumSize(1000, 700)
+        self.setMinimumSize(MIN_WIDTH, 700)
         self.resize(*self.opening_size(state["window"]))
         theme.apply(QApplication.instance(), state["theme"])
 
         root = QWidget()
         root.setObjectName("root")
         self.setCentralWidget(root)
-        column = QVBoxLayout(root)
+        across = QHBoxLayout(root)
+        across.setContentsMargins(0, 0, 0, 0)
+        across.setSpacing(0)
+
+        # Sidebar: Home and one entry per module, recent trial runs, and the state of the hardware.
+        self.sidebar = Sidebar()
+        self.sidebar.module_chosen.connect(self.select_module)
+        self.sidebar.settings_chosen.connect(self.open_app_settings)
+        self.sidebar.problem.connect(self.notify)
+        self.home_button = self.sidebar.home_button
+        self.module_tabs = self.sidebar.tabs
+        across.addWidget(self.sidebar)
+        column = QVBoxLayout()
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(0)
+        across.addLayout(column, 1)
 
-        # Top bar: the logo (Home), one tab per module, and Stop.
+        # Top bar: the sidebar switch, the open module's pages, its connection controls, and Stop.
         header = QFrame()
         header.setObjectName("header")
         bar = QHBoxLayout(header)
-        bar.setContentsMargins(12, 0, 14, 0)
-        bar.setSpacing(4)
-        self.home_button = Mark(asset("icon.svg"), size=34)
-        self.home_button.setToolTip("Home")
-        self.home_button.clicked.connect(lambda: self.select_module(HOME.key))
-        bar.addWidget(self.home_button)
-        bar.addSpacing(8)
-        self.module_tabs = {}
-        for module in (COARSE, *PLANNED):
-            tab = QPushButton(module.name)
-            tab.setProperty("role", "tab")
-            tab.setProperty("planned", "false" if module.built else "true")
-            tab.setCheckable(True)
-            tab.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-            tab.setToolTip(module.summary if module.built else f"Planned, not built yet. {module.summary}")
-            tab.clicked.connect(lambda _=False, key=module.key: self.select_module(key))
-            bar.addWidget(tab)
-            self.module_tabs[module.key] = tab
-        bar.addStretch(1)
-        # Stop for the coarse stage. On other modules it appears only while a command is running,
-        # so a move started on the coarse page can always be stopped from wherever the operator is.
-        self.stop_button = QPushButton("■  STOP")
-        self.stop_button.setObjectName("stop")
-        self.stop_button.setToolTip("Stop the running command (Esc or Space)")
-        self.stop_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.stop_button.setEnabled(False)
-        self.stop_button.clicked.connect(self.stop)
-        bar.addWidget(self.stop_button)
-        header.setFixedHeight(48)
-        column.addWidget(header)
-
-        # Sub bar: the current module's pages on the left, its own connection controls on the right.
-        subbar = QFrame()
-        subbar.setObjectName("subbar")
-        sub = QHBoxLayout(subbar)
-        sub.setContentsMargins(14, 7, 14, 7)
-        sub.setSpacing(10)
+        bar.setContentsMargins(8, 0, 14, 0)
+        bar.setSpacing(10)
+        self.sidebar_toggle = QPushButton()
+        self.sidebar_toggle.setProperty("role", "icon")
+        self.sidebar_toggle.setIcon(glyph_icon("sidebar"))
+        self.sidebar_toggle.setIconSize(QSize(20, 20))
+        self.sidebar_toggle.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.sidebar_toggle.clicked.connect(lambda: self.set_sidebar(not self.state["sidebar"]))
+        bar.addWidget(self.sidebar_toggle)
+        # While the sidebar is hidden, the bar says which module is open.
+        self.module_name = label("", name="modulename")
+        bar.addWidget(self.module_name)
         self.seg_stack = QStackedWidget()
         self.seg_stack.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Preferred)
-        sub.addWidget(self.seg_stack)
-        sub.addStretch(1)
+        bar.addWidget(self.seg_stack)
+        bar.addStretch(1)
+        # The hardware strip moves up here while the sidebar is hidden.
+        self.top_hardware = HardwareStrip(compact=True)
+        self.top_hardware.chosen.connect(self.select_module)
+        bar.addWidget(self.top_hardware)
         self.module_bars = QStackedWidget()
         self.module_bars.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Preferred)
         self.bars = {HOME.key: QWidget()}
@@ -124,14 +121,19 @@ class MainWindow(QMainWindow):
         coarse_row = QHBoxLayout(coarse_bar)
         coarse_row.setContentsMargins(0, 0, 0, 0)
         coarse_row.setSpacing(10)
-        self.connection_label = label("Disconnected", role="muted")
+        coarse_row.addStretch(1)        # the controls keep their own width, at the right
+        # The connected device, or a connection in progress. Empty while disconnected: the Connect
+        # button, the Position panel and the sidebar already say so. Shortens first in a narrow window.
+        self.connection_label = ElidedLabel("")
+        self.connection_label.setProperty("role", "muted")
+        self.connection_label.hide()
         coarse_row.addWidget(self.connection_label)
         self.banner = QLabel(SIMULATED_BANNER)
         self.banner.setObjectName("banner")
         self.banner.setToolTip("The simulated stage is selected. No hardware is being driven.")
-        coarse_row.addWidget(self.banner)
+        coarse_row.addWidget(self.banner, 0, Qt.AlignmentFlag.AlignVCenter)
         self.mechanism_picker = QComboBox()
-        self.mechanism_picker.setMinimumWidth(170)
+        self.mechanism_picker.setMinimumWidth(160)
         for key, cls in REGISTRY.items():
             self.mechanism_picker.addItem(cls.description.name, key)
         self.mechanism_picker.currentIndexChanged.connect(
@@ -148,8 +150,18 @@ class MainWindow(QMainWindow):
         self.bars.update(self.planned_bars)
         for module in MODULES:
             self.module_bars.addWidget(self.bars[module.key])
-        sub.addWidget(self.module_bars)
-        column.addWidget(subbar)
+        bar.addWidget(self.module_bars)
+        # Stop for the coarse stage. On other modules it appears only while a command is running,
+        # so a move started on the coarse page can always be stopped from wherever the operator is.
+        self.stop_button = QPushButton("■  STOP")
+        self.stop_button.setObjectName("stop")
+        self.stop_button.setToolTip("Stop the running command (Esc or Space)")
+        self.stop_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.stop_button.setEnabled(False)
+        self.stop_button.clicked.connect(self.stop)
+        bar.addWidget(self.stop_button)
+        header.setFixedHeight(52)
+        column.addWidget(header)
 
         content = QVBoxLayout()
         content.setContentsMargins(14, 10, 14, 12)
@@ -184,6 +196,8 @@ class MainWindow(QMainWindow):
         key = state["mechanism"] if state["mechanism"] in REGISTRY else next(iter(REGISTRY))
         self.select_mechanism(key)
         self.select_module(state["module"] if state["module"] in BY_KEY else HOME.key)
+        self.set_sidebar(state["sidebar"])
+        self.refresh_runs()
 
     def add_module(self, pages):
         """Add one module's page buttons and pages, in the order of MODULES. Returns (button group, page stack)."""
@@ -220,6 +234,11 @@ class MainWindow(QMainWindow):
         self.notice_label.setText(text)
         self.notice_label.setVisible(bool(text))
 
+    def show_connection(self, text):
+        self.connection_label.setText(text)
+        self.connection_label.setToolTip(text)
+        self.connection_label.setVisible(bool(text))
+
     def show_fault(self, text):
         self.last_fault = text
         self.fault_label.setText(text)
@@ -250,6 +269,9 @@ class MainWindow(QMainWindow):
         self.trials_page.update_enabled()
         self.app_settings.update_enabled()
         self.home_page.update_status()
+        state, text, _ = self.coarse_status()
+        for strip in (self.sidebar.hardware, self.top_hardware):
+            strip.show_coarse(self.mechanism.description.name, state, text)
 
     def coarse_status(self):
         """The coarse stage's state for the Home page: (colour state, short label, detail)."""
@@ -277,8 +299,30 @@ class MainWindow(QMainWindow):
         self.state["theme"] = name
         theme.apply(QApplication.instance(), name)
         self.control.chart.restyle()
-        self.control.surface_view.restyle()
+        self.control.stage_view.restyle()
+        self.home_page.scan_panel.surface_view.restyle()
         self.save_state()
+
+    # Sidebar ----------------------------------------------------------------------
+
+    def set_sidebar(self, shown):
+        """Show or hide the sidebar. While hidden, the top bar names the module and carries the hardware strip."""
+        self.sidebar.setVisible(shown)
+        self.setMinimumWidth(MIN_WIDTH_WITH_SIDEBAR if shown else MIN_WIDTH)
+        self.module_name.setVisible(not shown)
+        self.top_hardware.setVisible(not shown)
+        self.sidebar_toggle.setToolTip("Hide the sidebar" if shown else "Show the sidebar")
+        if self.state["sidebar"] != shown:
+            self.state["sidebar"] = shown
+            self.save_state()
+
+    def refresh_runs(self):
+        """List the newest trial files in the sidebar. The trials folder is not created just to look in it."""
+        self.sidebar.show_runs(trials.saved_runs(self.store.data_dir(self.state) / "trials"))
+
+    def open_app_settings(self):
+        self.select_module(HOME.key)
+        self.home_nav.button(1).click()
 
     # Modules ----------------------------------------------------------------------
 
@@ -288,8 +332,8 @@ class MainWindow(QMainWindow):
             return
         index = [module.key for module in MODULES].index(key)
         self.current_module = key
-        for tab_key, tab in self.module_tabs.items():
-            tab.setChecked(tab_key == key)
+        self.sidebar.show_module(key)
+        self.module_name.setText(BY_KEY[key].name)
         self.modules.setCurrentIndex(index)
         self.seg_stack.setCurrentIndex(index)
         self.module_bars.setCurrentIndex(index)
@@ -355,7 +399,7 @@ class MainWindow(QMainWindow):
         self.ready = self.busy = False
         self.connect_button.setEnabled(False)
         self.mechanism_picker.setEnabled(False)
-        self.connection_label.setText("Connecting…")
+        self.show_connection("Connecting…")
         self.log_page.view.clear()
         self.use(self.bridge.open(lambda log: REGISTRY[key](settings, log), logs))
 
@@ -392,7 +436,7 @@ class MainWindow(QMainWindow):
         elif kind == "log_path":
             self.log_page.set_path(payload)
         elif kind == "connected":
-            self.connection_label.setText(payload.identity)
+            self.show_connection(payload.identity)
             self.motion_permitted = payload.motion_permitted
             self.home_page.update_status()
             self.connect_button.setText("Disconnect")
@@ -418,6 +462,7 @@ class MainWindow(QMainWindow):
             self.ready = False              # until the session reports ready again
             self.settings_page.refresh_scale()
             self.save_mechanism()
+            self.refresh_runs()
             self.refresh()
         elif kind == "fault":
             self.show_fault(payload)
@@ -435,7 +480,7 @@ class MainWindow(QMainWindow):
             self.close()
             return
         self.closing = False
-        self.connection_label.setText("Disconnected")
+        self.show_connection("")
         self.connect_button.setText("Connect")
         self.connect_button.setEnabled(True)
         self.mechanism_picker.setEnabled(True)
@@ -488,7 +533,7 @@ class MainWindow(QMainWindow):
             # Stop and disconnect first; the window closes when the session confirms it has ended.
             event.ignore()
             self.closing = True
-            self.connection_label.setText("Stopping and disconnecting…")
+            self.show_connection("Stopping and disconnecting…")
             self.refresh()
             self.bridge.close()
             return

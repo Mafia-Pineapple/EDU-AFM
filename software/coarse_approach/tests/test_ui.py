@@ -314,7 +314,7 @@ class ShellTests(WindowCase):
     def test_module_tabs_list_the_modules_but_not_home(self):
         window = self.fresh()
         self.assertEqual(list(window.module_tabs), ["coarse", "nanopositioner", "demodulator", "cantilever"])
-        self.assertEqual([tab.text() for tab in window.module_tabs.values()],
+        self.assertEqual([tab.text().strip() for tab in window.module_tabs.values()],
                          ["Coarse approach", "Nanopositioner", "Demodulator", "Cantilever readout"])
         self.assertTrue(all(tab.isVisible() for tab in window.module_tabs.values()))
         self.assertEqual(window.module_tabs["coarse"].property("planned"), "false")
@@ -356,7 +356,7 @@ class ShellTests(WindowCase):
 
     def test_coarse_status_shows_only_on_the_coarse_module(self):
         window = self.fresh()
-        coarse_only = (window.connect_button, window.mechanism_picker, window.connection_label, window.banner)
+        coarse_only = (window.connect_button, window.mechanism_picker, window.banner)
         for key in ("home", "nanopositioner", "demodulator", "cantilever"):
             window.select_module(key)
             for widget in coarse_only:
@@ -430,24 +430,124 @@ class ShellTests(WindowCase):
         window.nav.buttons()[1].click()
         self.assertTrue(window.trials_page.isVisible())
 
-    def test_there_is_no_sidebar(self):
+    def test_modules_are_listed_down_the_sidebar(self):
         window = self.fresh()
-        self.assertFalse(hasattr(window, "sidebar"))
-        self.assertFalse(hasattr(window, "sidebar_toggle"))
-        self.assertNotIn("sidebar", self.store.load())
+        self.assertTrue(window.sidebar.isVisible())
+        tops = [tab.mapTo(window, tab.rect().topLeft()).y() for tab in window.module_tabs.values()]
+        self.assertEqual(tops, sorted(set(tops)))            # one under another
+        self.assertTrue(window.sidebar.home_tab.isChecked())
+        window.sidebar.home_tab.click()
+        self.assertEqual(window.current_module, "home")
+        window.select_module("coarse")
+        self.assertFalse(window.sidebar.home_tab.isChecked())
 
-    def test_page_buttons_sit_in_one_row_under_the_tabs(self):
+    def test_sidebar_can_be_hidden_and_the_choice_is_kept(self):
+        window = self.fresh()
+        window.select_module("coarse")
+        self.assertFalse(window.top_hardware.isVisible())
+        self.assertFalse(window.module_name.isVisible())
+        window.sidebar_toggle.click()
+        self.assertFalse(window.sidebar.isVisible())
+        self.assertTrue(window.top_hardware.isVisible())     # the hardware state moves to the top bar
+        self.assertTrue(window.module_name.isVisible())
+        self.assertEqual(window.module_name.text(), "Coarse approach")
+        self.assertIs(self.store.load()["sidebar"], False)
+        self.shut(window)
+        window = self.fresh()
+        self.assertFalse(window.sidebar.isVisible())
+        window.sidebar_toggle.click()
+        self.assertTrue(window.sidebar.isVisible())
+        self.assertIs(self.store.load()["sidebar"], True)
+
+    def test_window_is_wider_at_its_narrowest_while_the_sidebar_shows(self):
+        window = self.fresh()
+        with_sidebar = window.minimumWidth()
+        window.sidebar_toggle.click()
+        self.assertLess(window.minimumWidth(), with_sidebar)
+
+    def test_sidebar_settings_opens_the_app_settings(self):
+        window = self.fresh()
+        window.select_module("coarse")
+        window.sidebar.settings_button.click()
+        self.assertEqual(window.current_module, "home")
+        self.assertTrue(window.app_settings.isVisible())
+
+    def test_hardware_strip_shows_each_module_and_follows_the_coarse_stage(self):
+        window = self.fresh()
+        window.select_module("coarse")
+        self.window = window
+        for strip in (window.sidebar.hardware, window.top_hardware):
+            self.assertEqual(list(strip.tiles), ["coarse", "nanopositioner", "demodulator", "cantilever"])
+            self.assertEqual(strip.tiles["coarse"].state, "off")
+            self.assertEqual(strip.tiles["coarse"].status_text, "NOT CONNECTED")
+            for key in ("nanopositioner", "demodulator", "cantilever"):
+                self.assertEqual(strip.tiles[key].status_text, "NOT BUILT")
+        self.assertEqual(window.sidebar.hardware.name.text(), "Simulated stage")
+        self.connect()
+        self.assertTrue(wait_for(lambda: window.sidebar.hardware.tiles["coarse"].state == "good"))
+        self.assertEqual(window.top_hardware.tiles["coarse"].status_text, "READY")
+        self.assertEqual(window.sidebar.hardware.state_label.text(), "READY")
+        window.sidebar.hardware.tiles["demodulator"].click()
+        self.assertEqual(window.current_module, "demodulator")
+
+    def test_top_bar_does_not_repeat_that_nothing_is_connected(self):
+        window = self.fresh()
+        window.select_module("coarse")
+        self.window = window
+        self.assertFalse(window.connection_label.isVisible())
+        self.connect()
+        self.assertTrue(window.connection_label.isVisible())     # now it names the connected device
+        self.assertTrue(window.connection_label.text())
+        window.connect_button.click()
+        self.assertTrue(wait_for(lambda: not window.bridge.active))
+        self.assertFalse(window.connection_label.isVisible())
+
+    def test_recent_runs_list_saved_trial_files_newest_first(self):
+        folder = self.root / "data" / "trials"
+        folder.mkdir(parents=True)
+        names = {"trials_SIMULATED_reversal_20261120T103000Z": (4, 4),
+                 "trials_BENCH-1_repeat_same_direction_20261119T221500Z": (3, 2),
+                 "notes": (1, 1)}
+        for name, (rows, valid) in names.items():
+            with (folder / f"{name}.csv").open("w", newline="", encoding="utf-8") as stream:
+                writer = csv.writer(stream)
+                writer.writerow(["trial_id", "valid"])
+                writer.writerows([index + 1, 1 if index < valid else 0] for index in range(rows))
+        window = self.fresh()
+        texts = [button.text() for button in window.sidebar.run_buttons]
+        self.assertEqual(len(texts), 2)                      # the file that is not a trial run is left out
+        self.assertIn("Reversal · 4 trials", texts[0])
+        self.assertIn("SIMULATED", texts[0])
+        self.assertIn("Same direction · 2 of 3 valid", texts[1])
+        self.assertIn("BENCH-1", texts[1])
+        self.assertFalse(window.sidebar.no_runs.isVisible())
+        with patch("coarse_approach.ui.sidebar.os.startfile", create=True) as opened:
+            window.sidebar.run_buttons[0].click()
+        opened.assert_called_once_with(folder / "trials_SIMULATED_reversal_20261120T103000Z.csv")
+
+    def test_recent_runs_say_so_when_there_are_none_and_do_not_create_the_folder(self):
+        window = self.fresh()
+        self.assertEqual(window.sidebar.run_buttons, [])
+        self.assertTrue(window.sidebar.no_runs.isVisible())
+        self.assertFalse((self.root / "data" / "trials").exists())
+
+    def test_page_buttons_connection_controls_and_stop_share_the_top_bar(self):
         window = self.fresh()
         window.select_module("coarse")
         app().processEvents()
         tops = {button.mapTo(window, button.rect().topLeft()).y() for button in window.nav.buttons()}
         self.assertEqual(len(tops), 1)
-        tab_bottom = max(tab.mapTo(window, tab.rect().bottomLeft()).y() for tab in window.module_tabs.values())
-        self.assertGreater(min(tops), tab_bottom - 2)
-        connect_top = window.connect_button.mapTo(window, window.connect_button.rect().topLeft()).y()
-        self.assertGreater(connect_top, tab_bottom - 2)      # the module's own controls share that row
-        stop_top = window.stop_button.mapTo(window, window.stop_button.rect().topLeft()).y()
-        self.assertLess(stop_top, tab_bottom)                # Stop stays in the top bar
+        bar_bottom = window.sidebar_toggle.parentWidget().height()
+        for widget in (*window.nav.buttons(), window.connect_button, window.mechanism_picker, window.stop_button):
+            top = widget.mapTo(window, widget.rect().topLeft()).y()
+            self.assertGreaterEqual(top, 0)
+            self.assertLess(top + widget.height(), bar_bottom + 1)
+        # The controls are to the right of the page buttons, with Stop last.
+        nav_right = max(button.mapTo(window, button.rect().topRight()).x() for button in window.nav.buttons())
+        connect_left = window.connect_button.mapTo(window, window.connect_button.rect().topLeft()).x()
+        stop_left = window.stop_button.mapTo(window, window.stop_button.rect().topLeft()).x()
+        self.assertLess(nav_right, connect_left)
+        self.assertLess(connect_left, stop_left)
 
     def test_theme_and_data_folder_live_in_home_settings_not_coarse_settings(self):
         window = self.fresh()
@@ -554,22 +654,22 @@ class ChartTests(WindowCase):
 class WindowSizeTests(WindowCase):
     def test_closing_while_maximized_keeps_the_normal_size_and_remembers_maximized(self):
         window = self.open(connect=False)
-        window.resize(1150, 760)
+        window.resize(1230, 760)
         app().processEvents()
         window.showMaximized()
         app().processEvents()
         self.shut(window)
         saved = self.store.load()
-        self.assertEqual(saved["window"], [1150, 760])
+        self.assertEqual(saved["window"], [1230, 760])
         self.assertTrue(saved["maximized"])
 
     def test_closing_a_normal_window_saves_its_size_and_not_maximized(self):
         window = self.open(connect=False)
-        window.resize(1150, 760)
+        window.resize(1230, 760)
         app().processEvents()
         self.shut(window)
         saved = self.store.load()
-        self.assertEqual(saved["window"], [1150, 760])
+        self.assertEqual(saved["window"], [1230, 760])
         self.assertFalse(saved["maximized"])
 
     def test_a_saved_size_that_nearly_fills_the_screen_opens_at_the_default_instead(self):
@@ -585,7 +685,7 @@ class LayoutTests(WindowCase):
         origin = widget.mapTo(parent, widget.rect().topLeft())
         return origin.x(), origin.x() + widget.width(), origin.y(), origin.y() + widget.height()
 
-    def test_control_page_has_two_columns_with_the_3d_view_on_the_left(self):
+    def test_control_page_has_two_columns_with_the_stage_model_on_the_left(self):
         window = self.open(connect=False)
         app().processEvents()
         control = window.control
@@ -593,16 +693,66 @@ class LayoutTests(WindowCase):
         chart = self.spans(control.chart_card, control)
         status = self.spans(control.status_card, control)
         jog = self.spans(control.motion_card, control)
-        self.assertLess(view[1], status[0])             # 3D view left of status
+        self.assertLess(view[1], status[0])             # stage model left of status
         self.assertLess(chart[1], jog[0])
-        self.assertLess(view[3], chart[2] + 1)          # history under the 3D view
+        self.assertLess(view[3], chart[2] + 1)          # history under the stage model
         self.assertLess(status[3], jog[2] + 1)          # jog under status
         self.assertGreater(view[1] - view[0], status[1] - status[0])    # the left column is the wider one
-        self.assertIn("No scan", control.view_label.text())
+        self.assertIs(control.view_card, control.stage_panel)
+        self.assertFalse(hasattr(control, "scan_button"))       # the scan view lives on Home
+
+    def test_stage_model_is_labelled_a_model_and_follows_the_reading(self):
+        window = self.open(connect=False)
+        panel = window.control.stage_panel
+        view = panel.stage_view
+        self.assertTrue(view.available)
+        self.assertIn("not a camera", panel.caption.text())
+        self.assertIn("no reading", panel.caption.text())
+        self.assertIsNone(view.fraction)
+        self.connect()
+        self.assertTrue(wait_for(lambda: view.fraction is not None))
+        travel = window.mechanism.description.travel_mm
+        self.assertAlmostEqual(view.fraction, window.last_reading.mm / travel, places=6)
+        self.assertIn(f"{view.fraction:.0%} of travel", panel.caption.text())
+        self.assertIn("not a camera", panel.caption.text())
+        before = view.rise
+        self.jog_button(1, 3).click()                           # toward the bottom: the carriage comes down
+        self.idle()
+        self.assertTrue(wait_for(lambda: view.rise < before))
+        window.connect_button.click()
+        self.assertTrue(wait_for(lambda: not window.bridge.active))
+        self.assertIsNone(view.fraction)                        # back to grey at mid travel once disconnected
+
+    def test_stage_model_carriage_is_highest_at_the_top_end_and_stays_within_the_model(self):
+        from coarse_approach.ui import stage_view
+        self.assertEqual(stage_view.carriage_rise(0.0), stage_view.MODEL_TRAVEL_MM)
+        self.assertEqual(stage_view.carriage_rise(1.0), 0.0)
+        self.assertEqual(stage_view.carriage_rise(-3), stage_view.MODEL_TRAVEL_MM)
+        self.assertEqual(stage_view.carriage_rise(7), 0.0)
+
+    def test_stage_model_says_so_when_its_file_is_missing(self):
+        from coarse_approach.ui import stage_view
+        self.assertIsNone(stage_view.load_model(self.root / "nothing.npz"))
+        with patch.object(stage_view, "asset", lambda name: self.root / name):
+            panel = stage_view.StagePanel()
+        self.assertFalse(panel.stage_view.available)
+        self.assertEqual(panel.stack.currentIndex(), 1)
+        panel.show_reading(None, 50)                            # still safe to feed readings
+        panel.deleteLater()
+
+    def test_home_has_the_3d_view_beside_the_status_of_each_component(self):
+        window = self.open(connect=False)
+        window.select_module("home")
+        app().processEvents()
+        home = window.home_page
+        scan = self.spans(home.scan_panel, home)
+        self.assertIn("No scan", home.scan_panel.view_label.text())
+        for key, chip in home.status_chips.items():
+            self.assertLess(scan[1], self.spans(chip, home)[0], key)    # the 3D view is on the left
 
     def test_3d_view_is_empty_until_a_simulated_scan_is_run_and_says_it_is_simulated(self):
         window = self.open(connect=False)
-        control = window.control
+        control = window.home_page.scan_panel
         self.assertIsNot(control.view_stack.currentWidget(), control.surface_view)
         self.assertIn("Simulated", control.view_caption.text())
         control.scan_timer.setInterval(0)
@@ -618,7 +768,7 @@ class LayoutTests(WindowCase):
 
     def test_simulated_scan_can_be_stopped_part_way_and_run_again(self):
         window = self.open(connect=False)
-        control = window.control
+        control = window.home_page.scan_panel
         control.scan_button.click()
         self.assertTrue(wait_for(lambda: control.scan.next_line >= 3))
         control.scan_button.click()
@@ -634,9 +784,9 @@ class LayoutTests(WindowCase):
     def test_running_a_simulated_scan_does_not_command_the_stage(self):
         window = self.open()
         before = window.last_reading.native
-        window.control.scan_timer.setInterval(0)
-        window.control.scan_button.click()
-        self.assertTrue(wait_for(lambda: window.control.scan.done))
+        window.home_page.scan_panel.scan_timer.setInterval(0)
+        window.home_page.scan_panel.scan_button.click()
+        self.assertTrue(wait_for(lambda: window.home_page.scan_panel.scan.done))
         self.idle()
         self.assertEqual(window.last_reading.native, before)
 

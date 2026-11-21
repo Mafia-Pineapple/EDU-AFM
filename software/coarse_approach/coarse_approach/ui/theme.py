@@ -44,6 +44,35 @@ QPushButton[role="tab"][planned="true"] { color: #7c7c85; }
 QPushButton[role="tab"][planned="true"]:hover { color: #c9c9cf; }
 QPushButton[role="tab"]:checked { color: #ffffff; border-bottom-color: #ff6fb1; }
 QFrame#subbar { background: %(surface)s; border-bottom: 1px solid %(border)s; }
+
+QFrame#sidebar { background: %(chrome)s; border-right: 1px solid #2f2f34; }
+QFrame#sidebar QLabel#appname { color: #ffffff; font-size: 12pt; font-weight: 700; }
+QFrame#sidebar QFrame#siderule { background: #2f2f34; max-height: 1px; min-height: 1px; border: none; }
+QLabel[role="sidecaption"] { color: #8c8c95; font-size: 8pt; font-weight: 700; }
+QLabel[role="sidenote"] { color: #8c8c95; font-size: 9pt; font-weight: 600; }
+QLabel#hardwarename { color: #ececee; font-weight: 700; }
+QLabel#hardwarestate { color: #a4a4ac; font-size: 8pt; font-weight: 700; }
+QPushButton[role="side"] { text-align: left; padding: 8px 10px; border: none; border-left: 3px solid transparent;
+    border-radius: 5px; background: transparent; color: #b9b9c0; font-weight: 600; }
+QPushButton[role="side"]:hover { background: #2a2a2f; color: #ffffff; }
+QPushButton[role="side"]:checked { background: #34343a; color: #ffffff; font-weight: 700; border-left-color: #ff6fb1; }
+QPushButton[role="side"][planned="true"] { color: #85858e; }
+QPushButton[role="side"][planned="true"]:hover, QPushButton[role="side"][planned="true"]:checked { color: #d6d6da; }
+QPushButton[role="run"] { text-align: left; padding: 5px 10px 6px 13px; border: none; border-radius: 5px;
+    background: transparent; color: #b9b9c0; font-size: 9pt; font-weight: 600; }
+QPushButton[role="run"]:hover { background: #2a2a2f; color: #ffffff; }
+QPushButton[role="icon"] { background: transparent; border: none; border-radius: 5px; padding: 6px; }
+QPushButton[role="icon"]:hover { background: #2a2a2f; }
+
+/* The top bar is dark in both themes, so what sits in it keeps light-on-dark colours. */
+QFrame#header QPushButton[role="nav"] { color: #a4a4ac; }
+QFrame#header QPushButton[role="nav"]:hover, QFrame#header QPushButton[role="nav"]:checked {
+    background: #34343a; color: #ffffff; }
+QFrame#header QLabel[role="muted"] { color: #a4a4ac; }
+QFrame#header QLabel#modulename { color: #ffffff; font-size: 10.5pt; font-weight: 700; }
+QFrame#header QPushButton:disabled { color: #7c7c85; border-color: #45454c; background: transparent; }
+QFrame#header QPushButton#stop:disabled { background: #3a2a2c; color: #8a7072; }
+QFrame#header QComboBox:disabled { color: #7c7c85; border-color: #45454c; background: transparent; }
 QPushButton[role="nav"] { padding: 5px 13px; border: none; border-radius: 5px; background: transparent;
     color: %(muted)s; font-weight: 600; }
 QPushButton[role="nav"]:hover { background: %(raised)s; color: %(text)s; }
@@ -128,11 +157,14 @@ QScrollBar::handle:horizontal { background: %(border)s; border-radius: 4px; min-
 """
 
 current = dict(PALETTES["dark"])
+active = "dark"         # the name of the theme in use
 
 
 def apply(app, name):
     """Style the whole application. Returns the palette in use."""
-    palette = PALETTES.get(name, PALETTES["dark"])
+    global active
+    active = name if name in PALETTES else "dark"
+    palette = PALETTES[active]
     current.clear()
     current.update(palette)
     values = dict(palette, font=FONT_FAMILY, mono=MONO_FAMILY,

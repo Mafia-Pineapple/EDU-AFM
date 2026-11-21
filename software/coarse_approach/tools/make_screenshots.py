@@ -109,12 +109,13 @@ def write_tour():
         "",
         "## How the window is organised",
         "",
-        "The window has three layers that stay in the same place on every page:",
+        "The window has three parts that stay in the same place on every page:",
         "",
-        "1. **Top bar.** The logo returns to Home. Next to it is one tab per subsystem of the microscope:",
-        "   Coarse approach, Nanopositioner, Demodulator and Cantilever readout. STOP is always at the far right.",
-        "2. **Second bar.** On the left, the pages of the module that is open. On the right, that module's own",
-        "   connection controls, so each subsystem connects to its own hardware.",
+        "1. **Sidebar.** The logo and Home, then one entry per subsystem of the microscope: Coarse approach,",
+        "   Nanopositioner, Demodulator and Cantilever readout. Below them are the most recent trial runs, and",
+        "   at the bottom the state of each subsystem's hardware. The sidebar can be hidden.",
+        "2. **Top bar.** On the left, the pages of the module that is open. On the right, that module's own",
+        "   connection controls, so each subsystem connects to its own hardware, and STOP at the far right.",
         "3. **Page.** The content of the selected page.",
         "",
         "Coarse approach is the module that is built. The other three are placeholder pages that record what is",
@@ -136,6 +137,8 @@ def write_tour():
         "- The app has only been run against the simulated stage for these pictures. The Thorlabs TDC001 driver",
         "  is in the app with its own tests, but nothing here is a bench result.",
         "- The 3D view draws a simulated sample. No scanner or cantilever signal is connected to it yet.",
+        "- The stage model on the control page is a drawing of the build candidate (iteration 8C) placed from",
+        "  the position reading. It is not a camera, and its travel is not to scale with the stage being driven.",
         "- The trial figures are the simulated controller's own readings, so they show that the sequence runs,",
         "  not how repeatable a real stage is.",
         "",
@@ -159,6 +162,8 @@ def main():
     state = store.load()
     state["window"] = list(SIZE)
     window = MainWindow(store, state, confirm=lambda text: True, alert=lambda text: None)
+    # Drawn off-screen, so the run cannot be disturbed by a click on the window and every picture is the same size.
+    window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
     window.resize(*SIZE)
     window.show()
     control, trials, home = window.control, window.trials_page, window.home_page
@@ -181,20 +186,25 @@ def main():
 
     # Home, before anything is connected
     window.select_module("home")
+    sidebar = window.sidebar
     shoot(window, "01-home-overview", "Home: overview",
-          "The page the app opens on. One tile per subsystem, each with a status chip, a one-line summary of "
-          "what the subsystem does and a line saying what state it is in.",
+          "The page the app opens on. The 3D view of a scan is on the left. On the right is one card per "
+          "subsystem, each with a status chip and a line saying what state it is in.",
           [(window.home_button, "below", "Logo", "Returns to this page from anywhere."),
-           (tabs["cantilever"], "right", "Module tabs", "One per subsystem. The open module is highlighted."),
-           (window.stop_button, "left", "STOP", "Stops whatever command is running. Enabled only while "
-                                                 "something is moving; Esc and Space do the same."),
-           (home.status_chips["coarse"], "above", "Status chip", "Disconnected, connected, moving or fault "
-                                                                  "for the coarse stage; \"Planned\" for "
-                                                                  "modules that are not built."),
-           (home.simulated_chip, "right", "SIMULATED chip", "Shown whenever the simulated stage is selected, "
+           (tabs["cantilever"], "right", "Modules", "One entry per subsystem. The open one is highlighted."),
+           (sidebar.no_runs, "right", "Recent runs", "The newest saved trial runs. Empty until one is run."),
+           (sidebar.hardware.tiles["coarse"], "above", "Hardware state", "One icon per subsystem, with a bar "
+                                                                         "in the colour of its state."),
+           (sidebar.settings_button, "right", "Settings", "Opens the app settings."),
+           (window.sidebar_toggle, "below", "Sidebar switch", "Hides or shows the sidebar."),
+           (home.scan_panel.view_stack, "left", "3D view", "Empty until a scan is run."),
+           (home.status_chips["coarse"], "above", "Status chip", "Not connected, ready, moving or fault for "
+                                                                  "the coarse stage; \"Not built\" for "
+                                                                  "modules that are planned."),
+           (home.simulated_chip, "below", "SIMULATED chip", "Shown whenever the simulated stage is selected, "
                                                              "so a simulated run is never mistaken for a real one."),
-           (home.open_buttons["coarse"], "left", "Open button", "Opens the module. Planned modules say "
-                                                                 "\"See what is planned\" instead.")])
+           (home.open_buttons["coarse"], "below", "Open button", "Opens the module. Planned modules say "
+                                                                  "\"Planned\" instead.")])
 
     page(window.home_nav, 1)
     shoot(window, "02-home-settings", "Home: settings",
@@ -214,12 +224,14 @@ def main():
           "The control page as it opens. Every motion control is disabled until a stage is connected, so "
           "nothing can be commanded by accident.",
           [(window.nav.button(0), "left", "Module pages", "Control, Trials, Log and Settings for the coarse stage."),
-           (window.connection_label, "below", "Connection state", "Disconnected, or the connected device."),
            (window.banner, "below", "Simulated banner", "Visible whenever the simulated stage is selected."),
            (window.mechanism_picker, "below", "Mechanism", "Which stage to drive: the Thorlabs TDC001 "
                                                            "controller or the simulated stage."),
            (window.connect_button, "below", "Connect", "Opens the connection. Becomes Disconnect once connected."),
-           (control.view_stack, "left", "3D view", "Empty until a scan is run."),
+           (control.stage_panel.caption, "left", "Stage model", "A drawing of the stage. Grey until there "
+                                                                "is a reading to place the carriage from."),
+           (window.stop_button, "below", "STOP", "Stops whatever command is running. Enabled only while "
+                                                  "something is moving; Esc and Space do the same."),
            (control.dial, "left", "Jog dial", "Greyed out until connected.")])
 
     window.connect_button.click()
@@ -229,7 +241,11 @@ def main():
           "After Connect the position is read continuously. The reference line says Unreferenced: the two "
           "ends of travel have not been found yet, so moving to a target is not offered until the stage has "
           "been homed.",
-          [(control.state_chip, "left", "State", "Idle, moving or fault."),
+          [(window.connection_label, "below", "Connected device", "Names what is connected. Empty while "
+                                                                   "nothing is."),
+           (control.stage_panel.caption, "left", "Stage model", "The carriage, in pink, sits at the same "
+                                                                "fraction of travel as the reading."),
+           (control.state_chip, "left", "State", "Idle, moving or fault."),
            (control.mm_label, "left", "Position", "Large readout in nominal millimetres."),
            (control.position_label, "left", "Counts", "The controller's own position value, always shown."),
            (control.reference_label, "left", "Reference", "Says whether the ends have been found."),
@@ -268,9 +284,10 @@ def main():
         idle()
         settle(3)
     shoot(window, "06-control-homed", "Coarse approach: control, homed and in use",
-          "The working view. Left column: the 3D view above the position history. Right column: the reading, "
-          "the travel bar and the jog controls.",
-          [(control.chart, "left", "Position history", "Position against time for this session. The trace "
+          "The working view. Left column: the stage model above the position history. Right column: the "
+          "reading, the travel bar and the jog controls.",
+          [(control.stage_view, "centre", "Stage model", "Follows the reading. Drag to rotate, scroll to zoom."),
+           (control.chart, "left", "Position history", "Position against time for this session. The trace "
                                                         "here is three moves to a target and four jogs."),
            (control.chart_range, "left", "History window", "How many minutes the chart shows."),
            (control.chart_toggle, "left", "Hide or show", "Hides the chart; it keeps recording while hidden."),
@@ -284,20 +301,26 @@ def main():
            (control.go_button, "above", "Go", "Moves to the target."),
            (control.speed_label, "right", "Speed", "Applies to the next command and is remembered.")])
 
-    control.scan_button.click()
-    wait_for(lambda: control.scan.next_line >= control.scan.lines * 0.45, 120)
-    shoot(window, "07-scan-running", "3D view: a simulated scan part-way through",
+    window.select_module("home")
+    scan = home.scan_panel
+    scan.scan_button.click()
+    wait_for(lambda: scan.scan.next_line >= scan.scan.lines * 0.45, 120)
+    shoot(window, "07-scan-running", "Home: a simulated scan part-way through",
           "The 3D view builds the surface line by line, the way a raster scan arrives. Lines that have not "
           "been scanned yet are drawn flat and grey. The sample is simulated: no scanner is connected.",
-          [(control.view_caption, "left", "Caption", "Says the sample is simulated and which line is being scanned."),
-           (control.scan_button, "left", "Stop scan", "Stops part-way. Running a scan does not command the stage."),
-           (control.surface_view, "centre", "Surface", "Drag to rotate, scroll to zoom.")])
-    control.scan_timer.setInterval(0)
-    wait_for(lambda: control.scan.done, 120)
-    shoot(window, "08-scan-complete", "3D view: the finished scan",
+          [(scan.view_caption, "left", "Caption", "Says the sample is simulated and which line is being scanned."),
+           (scan.scan_button, "below", "Stop scan", "Stops part-way. Running a scan does not command the stage."),
+           (scan.surface_view, "centre", "Surface", "Drag to rotate, scroll to zoom."),
+           (home.status_chips["coarse"], "above", "Status chip", "The overview follows the stage: it now "
+                                                                  "shows the stage is ready."),
+           (home.status_labels["coarse"], "below", "Status line", "Position and reference state.")])
+    scan.scan_timer.setInterval(0)
+    wait_for(lambda: scan.scan.done, 120)
+    shoot(window, "08-scan-complete", "Home: the finished scan",
           "The complete height map, coloured by height in the app's pink.",
-          [(control.view_caption, "left", "Caption", "Reports that the scan completed."),
-           (control.scan_button, "left", "Run scan", "Starts a new scan and clears the old one.")])
+          [(scan.view_caption, "left", "Caption", "Reports that the scan completed."),
+           (scan.scan_button, "below", "Run scan", "Starts a new scan and clears the old one.")])
+    window.select_module("coarse")
 
     # Trials
     page(window.nav, 1)
@@ -332,20 +355,36 @@ def main():
            (trials.open_folder_button, "left", "Open trials folder", "Opens the folder holding the CSV files."),
            (trials.progress, "above", "Progress", "The file being written and how far the run has got.")])
 
+    shoot(window, "11-recent-runs", "Sidebar: recent runs",
+          "Each finished trial run is listed in the sidebar, newest first.",
+          [(sidebar.run_buttons[0], "right", "A saved run", "Type, number of trials, start time and stage. "
+                                                            "Selecting it opens its CSV file."),
+           (sidebar.hardware.name, "right", "Selected stage", "The stage in use and its state.")])
+    page(window.nav, 0)
+    window.sidebar_toggle.click()
+    shoot(window, "12-sidebar-hidden", "Coarse approach: with the sidebar hidden",
+          "Hiding the sidebar gives the page the full width. The top bar then names the open module and "
+          "carries the hardware state, so neither is lost.",
+          [(window.sidebar_toggle, "below", "Sidebar switch", "Shows the sidebar again."),
+           (window.module_name, "below", "Module name", "Which module is open."),
+           (window.top_hardware.tiles["coarse"], "below", "Hardware state", "The same icons as the sidebar. "
+                                                                             "Selecting one opens that module.")])
+    window.sidebar_toggle.click()
+
     # Log and settings
     page(window.nav, 2)
     log_name = Path(window.log_page.path).name if window.log_page.path else "session.log"
     window.log_page.path_label.setText(shown_folder + "/logs/" + log_name)
     window.log_page.view.setPlainText(window.log_page.view.toPlainText().replace(
         str(Path(window.log_page.path).parent) if window.log_page.path else "", shown_folder + "/logs"))
-    shoot(window, "11-log", "Coarse approach: log",
+    shoot(window, "13-log", "Coarse approach: log",
           "Everything the session did, with times: connection, each command, how it ended, and any fault.",
           [(window.log_page.path_label, "above", "Log file", "Where this session's log is saved."),
            (window.log_page.open_button, "left", "Open session log", "Opens the file itself."),
            (window.log_page.view, "left", "Log", "Read-only view of the session so far.")])
     page(window.nav, 3)
     settings = window.settings_page
-    shoot(window, "12-coarse-settings", "Coarse approach: settings",
+    shoot(window, "14-coarse-settings", "Coarse approach: settings",
           "Settings that belong to the selected stage.",
           [(settings.steps_hint, "left", "Jog steps", "The four step sizes used by the dial's bands."),
            (settings.step_entries[0], "left", "Step entries", "Each must be larger than the one before."),
@@ -354,26 +393,19 @@ def main():
                                                             "millimetres are an estimate from the two ends.")])
     page(window.nav, 0)
 
-    # Home again, now that the stage is connected
-    window.select_module("home")
-    shoot(window, "13-home-connected", "Home: with the coarse stage connected",
-          "The overview follows the stage. The coarse tile now shows it connected and where it is.",
-          [(home.status_chips["coarse"], "above", "Status chip", "Now shows the stage is connected."),
-           (home.status_labels["coarse"], "left", "Status line", "Position and reference state.")])
-
     # Planned modules
     words = {"nanopositioner": ("Nanopositioner", "The fine XYZ scanner."),
              "demodulator": ("Demodulator", "The signal chain that turns the cantilever signal into amplitude "
                                             "and phase."),
              "cantilever": ("Cantilever readout", "The self-sensing cantilever readout.")}
-    for number, (key, (name, text)) in enumerate(words.items(), start=14):
+    for number, (key, (name, text)) in enumerate(words.items(), start=15):
         window.select_module(key)
         placeholder, bar = window.planned_pages[key], window.planned_bars[key]
         shoot(window, f"{number}-{key}", f"{name}: planned",
               text + " This page is a placeholder: it says the module is not built, lists what is planned for "
                      "it and how it would connect.",
-              [(tabs[key], "below", "Module tab", "Every subsystem has its tab from the start, so the layout "
-                                                  "does not change as modules are built."),
+              [(tabs[key], "right", "Module entry", "Every subsystem has its entry from the start, so the "
+                                                    "layout does not change as modules are built."),
                (bar, "left", "Module controls", "Its own Connect, disabled until the module exists."),
                (placeholder.status, "left", "Status", "States plainly that the module is not built yet."),
                (placeholder.connection, "left", "Connection", "How the module is expected to connect.")])
@@ -381,7 +413,7 @@ def main():
     # Light theme
     window.set_theme("light")
     window.select_module("coarse")
-    shoot(window, "17-light-theme", "Light theme",
+    shoot(window, "18-light-theme", "Light theme",
           "The same control page in the light theme, for a bright lab or a projector.", [])
     window.set_theme("dark")
 

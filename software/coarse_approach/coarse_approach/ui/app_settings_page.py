@@ -66,6 +66,7 @@ class AppSettingsPage(QWidget):
             self.window.state["data_dir"] = chosen
             self.window.save_state()
             self.data_label.setText(chosen)
+            self.window.refresh_runs()
 
     def open_folder(self):
         try:

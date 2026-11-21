@@ -3,7 +3,7 @@
 from collections import deque
 import time
 
-from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QAbstractButton, QFrame, QLabel, QSizePolicy, QToolTip, QVBoxLayout, QWidget
@@ -29,6 +29,19 @@ def card(name="card", margins=(18, 16, 18, 16), spacing=12):
     layout.setContentsMargins(*margins)
     layout.setSpacing(spacing)
     return frame, layout
+
+
+class ElidedLabel(QLabel):
+    """A one-line label that shortens its text with an ellipsis when it is given less room than it wants."""
+
+    def minimumSizeHint(self):
+        return QSize(28, super().minimumSizeHint().height())
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setPen(self.palette().color(self.foregroundRole()))
+        text = self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideRight, self.width())
+        painter.drawText(self.rect(), int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft), text)
 
 
 class Badge(QLabel):

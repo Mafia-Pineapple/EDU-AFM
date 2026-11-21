@@ -17,7 +17,7 @@ class Store:
     def defaults(self):
         return {"mechanism": "simulated", "theme": "dark", "window": [1280, 800], "maximized": False,
                 "data_dir": str(self.default_data_dir), "mechanisms": {}, "trials": {},
-                "module": "home", "chart": {"visible": True, "minutes": 5}}
+                "module": "home", "chart": {"visible": True, "minutes": 5}, "sidebar": True}
 
     def load(self):
         """Return saved settings. Any missing or invalid value falls back to its default."""
@@ -44,6 +44,8 @@ class Store:
             state["window"] = window
         if type(saved.get("maximized")) is bool:
             state["maximized"] = saved["maximized"]
+        if type(saved.get("sidebar")) is bool:
+            state["sidebar"] = saved["sidebar"]
         if isinstance(saved.get("data_dir"), str) and saved["data_dir"].strip():
             state["data_dir"] = saved["data_dir"]
         for section in ("mechanisms", "trials"):        # one sub-section per mechanism key

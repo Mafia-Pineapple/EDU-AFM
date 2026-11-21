@@ -21,7 +21,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(state["data_dir"], str(self.root / "data"))
         self.assertEqual(state["mechanisms"], {})
         self.assertEqual(state["module"], "home")
-        self.assertNotIn("sidebar", state)
+        self.assertIs(state["sidebar"], True)
         self.assertEqual(state["chart"], {"visible": True, "minutes": 5})
 
     def test_round_trip(self):

@@ -16,6 +16,7 @@ import csv
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import math
+from pathlib import Path
 import re
 import statistics
 import time
@@ -281,3 +282,43 @@ def run_trials(mechanism, plan, run, path, on_row, *, sleep=time.sleep,
                 write(row, True)
                 recorded += 1
             return Result(mechanism.poll(), f"{recorded} trials recorded")
+
+
+RUN_NAME = re.compile(r"^trials_(?P<mechanism>.+)_(?P<kind>%s)_(?P<stamp>\d{8}T\d{6}Z)$" % "|".join(KINDS))
+
+
+@dataclass(frozen=True)
+class SavedRun:
+    """One trial file already on disk."""
+    path: Path
+    mechanism: str
+    kind: str
+    when: datetime          # when the run started, UTC
+    trials: int             # rows written
+    valid: int              # rows marked valid
+
+
+def saved_runs(folder, limit=8):
+    """The most recent trial files in `folder`, newest first. Anything that is not a trial file is skipped."""
+    found = []
+    try:
+        candidates = list(Path(folder).glob("trials_*.csv"))
+    except OSError:
+        return []
+    for path in candidates:
+        match = RUN_NAME.match(path.stem)
+        if not match:
+            continue
+        when = datetime.strptime(match["stamp"], "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+        found.append((when, path, match["mechanism"], match["kind"]))
+    found.sort(key=lambda item: item[0], reverse=True)
+    runs = []
+    for when, path, mechanism, kind in found[:limit]:
+        try:
+            with path.open(newline="", encoding="utf-8") as stream:
+                rows = list(csv.DictReader(stream))
+        except (OSError, ValueError, csv.Error):
+            continue
+        runs.append(SavedRun(path, mechanism, kind, when, len(rows),
+                             sum(1 for row in rows if str(row.get("valid")) == "1")))
+    return runs
