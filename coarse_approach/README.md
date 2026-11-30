@@ -27,6 +27,10 @@ Several directions were modelled and the frames were compared with the same fini
 
 Everything that led here is kept in **[earlier_iterations/](earlier_iterations/README.md)**: iterations 0 to 7, the capstan-drive explorations (9A to 9C), the 3D topology study (10) and the first holder bracket. Each still has its pictures, STEP files and notes.
 
+## Piezo and layout studies
+
+Concept mock-ups exploring a low-voltage piezo stick-slip drive and other stage layouts (sideways, reclined, holder or sample moving, a long arm) are in **[piezo_and_layout_studies/](piezo_and_layout_studies/README.md)**, with a chart of every positioning stage from nanometres to centimetres. Iteration 8C remains the build candidate.
+
 ## Shared assumptions
 
 - Guide: MGN12H rail and carriage. Mounting: M6 on a 25 mm breadboard grid.
